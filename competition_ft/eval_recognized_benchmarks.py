@@ -12,12 +12,12 @@ checkers or `datasets`/`pyarrow` when installed inside GPU eval containers.
 Usage:
     # 1) Cache clean deterministic eval JSONLs locally (zero GPU spend):
     python3 competition_ft/eval_recognized_benchmarks.py \
-        --prepare-eval-cache /Volumes/Dev/post-training-mistral/data_v1/external_evals
+        --prepare-eval-cache competition_ft/data/external_evals
 
     # 2) Run 3-seed evaluation against a vLLM server:
     VLLM_SERVER_URL=https://.../v1 python3 competition_ft/eval_recognized_benchmarks.py \
         --benchmarks mmlu_pro,ifbench,bird_mini_dev,spider2_lite \
-        --eval-cache-dir /Volumes/Dev/post-training-mistral/data_v1/external_evals \
+        --eval-cache-dir competition_ft/data/external_evals \
         --db-dir /path/to/bird_mini_dev_sqlite_dbs \
         --spider2-db-dir /path/to/spider2_sqlite_dbs \
         --seeds 42,123,456 \
@@ -2138,7 +2138,7 @@ def load_benchmark_rows(
             rows = _read_jsonl(cached)
             return rows[:limit] if limit is not None else rows
 
-    target_dir = cache_dir or (Path.cwd() / "data_v1" / "external_evals")
+    target_dir = cache_dir or Path("competition_ft/data/external_evals")
     prepare_eval_cache(target_dir, benchmarks=[benchmark])
     rows = _read_jsonl(target_dir / CACHE_FILENAMES[benchmark])
     return rows[:limit] if limit is not None else rows
@@ -2392,7 +2392,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--eval-cache-dir",
         type=Path,
-        default=Path("/Volumes/Dev/post-training-mistral/data_v1/external_evals"),
+        default=Path("competition_ft/data/external_evals"),
         help="Directory holding cached eval JSONLs.",
     )
     parser.add_argument(

@@ -3,7 +3,7 @@
 vLLM generates on an H100 with no secret mounted. Every model completion is graded in a separate CPU container with
 `block_network=True` and no secret or volume, each answer in a fresh subprocess with CPU, memory and file-size
 limits (`check.py`). Modes can be joined with commas (`--mode rollouts,rehearsal`) to share one vLLM start.
-From halo-private:
+From the repo root:
     uv run --no-project --python 3.12 --with modal==1.7.0 python -m modal run \
         competition_ft/generality/python/modal_python.py --mode eval [--lora-path /vol/checkpoints/<run>/checkpoint-<n>]
 """
@@ -49,7 +49,7 @@ if modal.is_local():
     from competition_ft.generality.python import check
     from competition_ft.generality.python.items import SYSTEM_PROMPT, write_jsonl
 
-    DATA_DIR = Path(__file__).resolve().parents[4] / "data_v1" / "generality" / "python"
+    DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "generality" / "python"
 else:
     import check  # the container holds this file and check.py at /root/
 

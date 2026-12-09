@@ -21,14 +21,15 @@ The 12-domain file keeps the same rehearsal share (399 of 1,567 rows). It needs 
         --n 399 --out competition_ft/data/diag_opsd_12dom_rehearse.jsonl
 
 Arm `rehearse-v2` appends, after those 786 rows, 70 tool-calling and 70 general-chat rows from
-`data_v1/adapter_edit/ref_prompts.jsonl`, each targeting the base model's own greedy answer (`--v2-answers`):
+`competition_ft/data/ref_prompts.jsonl`, each targeting the base model's own greedy answer (`--v2-answers`):
 
-    python3 halo-private/competition_ft/data_gen/build_rehearsal_mix.py \
-        --v2-answers data_v1/rehearsal/base_answers_v2.jsonl \
-        --out data_v1/diag_opsd_rehearse_v2.jsonl --summary-out data_v1/rehearsal/rehearse_v2_summary.json
+    python3 competition_ft/data_gen/build_rehearsal_mix.py \
+        --v2-answers competition_ft/data/rehearsal/base_answers_v2.jsonl \
+        --out competition_ft/data/diag_opsd_rehearse_v2.jsonl \
+        --summary-out competition_ft/data/rehearsal/rehearse_v2_summary.json
 
-A tool row keeps its `tools` list (as in `data_v1/native_tools_v2/train_tools_v2.jsonl`) and an assistant turn with
-OpenAI-style `tool_calls`; training must then pass `--tools_field=tools`, or the template renders no tool list.
+A tool row keeps its `tools` list and an assistant turn with OpenAI-style `tool_calls`; training must then pass
+`--tools_field=tools`, or the template renders no tool list.
 """
 
 from __future__ import annotations

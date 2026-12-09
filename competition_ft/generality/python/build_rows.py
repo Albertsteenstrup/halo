@@ -24,7 +24,7 @@ from competition_ft.generality.python.check import extract_code
 from competition_ft.generality.python.hints import build_hint
 from competition_ft.generality.python.items import SYSTEM_PROMPT, build_items, write_jsonl
 
-DEFAULT_DATA_DIR = Path(__file__).resolve().parents[4] / "data_v1" / "generality" / "python"
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data" / "generality" / "python"
 ROLLOUTS_PER_ITEM = 8
 REHEARSAL_SHARE = 0.2546  # 399 of 1,567 rows in the submitted SQL file
 # Most informative first: a concrete wrong value beats an exception, a hang, a parse error or a missing block.

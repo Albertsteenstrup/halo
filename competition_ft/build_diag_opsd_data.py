@@ -864,7 +864,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--train-jsonl",
         required=True,
-        help="Input verified DualDB-SQL training JSONL (e.g. data_v1/train.jsonl).",
+        help="Input verified DualDB-SQL training JSONL (e.g. competition_ft/data/train.jsonl).",
     )
     parser.add_argument(
         "--rollouts-jsonl",

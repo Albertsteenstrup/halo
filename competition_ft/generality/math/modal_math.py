@@ -5,7 +5,7 @@ sample of GSM8K train questions, downloaded in the container. `--mode hinted` (0
 per hint row of the strategy file, prompted as the training teacher sees it. `--mode eval`: the held-out items at eval
 seeds 42, 123, 456 (T 0.2), scored in the container with check.py; `--train-sample N` adds N training items;
 `--items-file` scores the rows of a JSONL file instead (e.g. MATH-500); `--max-tokens` sets the answer limit
-(default 1,024). From `halo-private`:
+(default 1,024). From the repo root:
     uv run --no-project --python 3.12 --with modal==1.7.0 python -m modal run competition_ft/generality/math/modal_math.py \
         --mode eval --lora-path /vol/checkpoints/<run>/checkpoint-<n> --local-output <file>.json
 """
@@ -60,7 +60,7 @@ if modal.is_local():
         prompt_messages,
     )
 
-    DATA_DIR = _HALO_PRIVATE.parent / "data_v1" / "generality" / "math"
+    DATA_DIR = _HALO_PRIVATE / "competition_ft" / "data" / "generality" / "math"
 else:
     sys.path.insert(0, "/root")
     import math_check as check  # noqa: E402

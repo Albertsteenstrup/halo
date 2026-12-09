@@ -763,7 +763,7 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--out",
         type=Path,
-        default=Path("/Volumes/Dev/post-training-mistral/data_v1/sqale2_train.jsonl"),
+        default=Path("competition_ft/data/sqale2_train.jsonl"),
         help="Output JSONL path.",
     )
     parser.add_argument(

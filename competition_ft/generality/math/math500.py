@@ -1,8 +1,8 @@
 """Build the MATH-500 test items whose answer is a plain number, in the 044 held-out row format, for experiment 046.
 
-Only plain-number answers (`42`, `-3`, `0.25`) are kept, so check.py scores them unchanged. From `halo-private`:
-    python3 competition_ft/generality/math/math500.py --source ../data_v1/generality/math/math500/test.jsonl \
-        --out ../data_v1/generality/math/math500/math500_number.jsonl
+Only plain-number answers (`42`, `-3`, `0.25`) are kept, so check.py scores them unchanged. From the repo root:
+    python3 competition_ft/generality/math/math500.py --source competition_ft/data/generality/math/math500/test.jsonl \
+        --out competition_ft/data/generality/math/math500/math500_number.jsonl
 The source is `HuggingFaceH4/MATH-500` test.jsonl at revision 6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be.
 """
 

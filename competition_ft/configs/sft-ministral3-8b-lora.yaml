@@ -7,7 +7,7 @@ model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
 use_liger_kernel: false
 
 # --- Dataset ---
-dataset: data_v1/sft_baseline.jsonl
+dataset: competition_ft/data/sft_baseline.jsonl  # built by competition_ft/data_gen/build_sql_data.py diag
 conversation_field: messages
 train_on_completions_only: true
 assistant_message_template: "[/INST]"

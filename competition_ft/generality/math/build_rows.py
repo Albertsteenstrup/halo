@@ -3,8 +3,8 @@
 Writes, in the SQL row format: `diag_math.jsonl` (one hint row per training item the base model does not solve 8/8),
 `diag_math_rehearse.jsonl` (those rows, then GSM8K rows targeting the base model's own greedy answer at the SQL
 share of 25.46%), `diag_math_rehearse_nohint.jsonl` (the same rows with every hint emptied), `heldout.jsonl` and
-`build_summary.json` with the sha256 of each file. From `halo-private`:
-    python3 competition_ft/generality/math/build_rows.py --data-dir ../data_v1/generality/math
+`build_summary.json` with the sha256 of each file. From the repo root:
+    python3 competition_ft/generality/math/build_rows.py --data-dir competition_ft/data/generality/math
 `--self-targets` (experiment 046) instead writes `diag_math_selftarget_rehearse.jsonl`: the strategy file with each hint
 row's target replaced by the base model's own correct answer (`rollouts.jsonl`), or, for a row it never solved, by one
 it wrote with the hint (`hinted_answers.jsonl`, modal_math.py `--mode hinted`), and `selftarget_summary.json`.

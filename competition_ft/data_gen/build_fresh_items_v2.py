@@ -3,7 +3,7 @@ variants), with the code path of build_fresh_items.py.
 
 Both domains were written on 2026-12-09 from the code alone, with no model output or eval result in view. The set is
 meant to be scored once, as the final test.
-    python competition_ft/data_gen/build_fresh_items_v2.py  ->  ../data_v1/fresh_v2.jsonl, checked against EXPECTED_SHA256.
+    python competition_ft/data_gen/build_fresh_items_v2.py  ->  competition_ft/data/fresh_v2.jsonl, checked against EXPECTED_SHA256.
 """
 
 from __future__ import annotations

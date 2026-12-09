@@ -1,7 +1,7 @@
 """Build the 104 DualDB-SQL items of the fresh domains public_library and wildlife_survey (2 x 13 tasks x 4 variants).
 
 Both domains were written on 2026-12-09, after all training and selection, so no training or selection step saw them.
-    python competition_ft/data_gen/build_fresh_items.py  ->  ../data_v1/fresh_v1.jsonl, checked against EXPECTED_SHA256.
+    python competition_ft/data_gen/build_fresh_items.py  ->  competition_ft/data/fresh_v1.jsonl, checked against EXPECTED_SHA256.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from competition_ft._fresh_domains import FRESH_DOMAINS  # noqa: E402
 from competition_ft.data_gen.build_sql_data import jsonl_bytes, sha256_hex  # noqa: E402
 from competition_ft.generate_dataset import generate_split  # noqa: E402
 
-DEFAULT_OUT = _REPO_ROOT.parent / "data_v1" / "fresh_v1.jsonl"
+DEFAULT_OUT = _REPO_ROOT / "competition_ft" / "data" / "fresh_v1.jsonl"
 VARIANTS = 4
 BASE_SEED = 20261209
 MAX_SEED_RETRIES = 25
