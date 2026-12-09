@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: mistralai/Ministral-3-8B-Instruct-2512-BF16
 - Best-use tracks: modal
 - Team lead: @AlbertSteenstrup
-- Branch of the public fork that holds the final code: work
+- Branch of the public fork that holds the final code: submission
 
 ## What changed and why
 
