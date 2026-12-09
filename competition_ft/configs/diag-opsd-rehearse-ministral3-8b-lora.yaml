@@ -1,0 +1,63 @@
+# Halo 1.3.0 Diag-OPSD with base-model rehearsal on 6 training domains (experiment 035). Ministral-3-8B-Instruct-2512-BF16, LM-only LoRA.
+# Runs with: scripts/training/distillation/self_distill.py competition_ft/configs/diag-opsd-rehearse-ministral3-8b-lora.yaml
+# Data: the 586 Diag-OPSD rows, then 200 SQaLe-2 prompts whose target is the base model's own greedy answer, with an
+# empty hint (Halo injects no hint for a blank privileged_solution). 786 rows, 3 epochs, 150 optimizer steps.
+# Override --report_to=none for offline judge reruns.
+
+model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
+use_liger_kernel: false
+
+# --- Dataset ---
+dataset: AlbertSteenstrup/dualdb-sql-diag-opsd:diag_opsd_rehearse@train  # built by competition_ft/data_gen/build_rehearsal_mix.py
+conversation_field: messages
+sdpg_answer_field: answer
+privileged_solution_field: privileged_solution
+sdpg_hint_template: "\n[Diagnostic Reference]\n{solution}\nDo not mention this hint.\n"
+confidence_field: confidence
+confidence_power: 1.0
+confidence_weight_opd: true
+train_on_completions_only: true
+assistant_message_template: "[/INST]"
+
+# --- Self-Distillation Objective (L_sft + beta(k)*L_OPD + alpha*L_ref) ---
+sdpg_loss: reverse_kl
+sdpg_beta_base: 1.0
+sdpg_beta_warmup_steps: 10
+sdpg_beta_decay_steps: 20
+opd_exclude_eos: true
+reference_kl_coef: 0.05
+use_chunked_distillation_loss: true
+
+# --- LoRA (LM-only regex keeps Pixtral vision tower untouched) ---
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+# --- Sequence Length & Optimization ---
+max_length: 4096
+per_device_train_batch_size: 1
+gradient_accumulation_steps: 16
+num_train_epochs: 3.0
+learning_rate: 3.0e-05
+lr_scheduler_type: cosine
+warmup_steps: 0.05
+weight_decay: 0.01
+bf16: true
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+seed: 42
+
+# --- Output & Logging ---
+project_name: halo-ft-mistral
+output_dir: checkpoints/diag-opsd-rehearse-ministral3-8b-lora
+save_strategy: epoch
+save_total_limit: 2
+save_only_model: true
+logging_steps: 1
+logging_first_step: true
+report_to: wandb
+run_name: diag-opsd-rehearse-ministral3-8b-lora
+dataloader_num_workers: 4

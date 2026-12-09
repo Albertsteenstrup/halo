@@ -23,23 +23,31 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: ""
+track: "ft-mistral"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
 # They aren't separate projects. Each is judged on its own.
-partner_tracks: []
+partner_tracks: ["modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Ministral 3 8B learns SQL from hints about its own failed queries (Halo self-distillation)"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: >-
+  We post-trained Ministral 3 8B with Halo's on-policy self-distillation (scripts/training/distillation/self_distill.py)
+  to write SQLite queries that are right on two databases at once. For each training question the base model often
+  gets wrong, a script builds a hint from one of its failed tries: what went wrong, where its result differs from the
+  right one, the failed query, a rule for the pitfall and the checked answer. Only the teacher pass sees the hint, so
+  the model learns to answer without it the way it would with it. A quarter of the rows are general SQL questions
+  answered by the base model itself, which keeps its other SQL skills. On 312 held-out questions in 6 domains it
+  never trained on, the published adapter scores 68.37% against 35.69% for the base model. The new code is in
+  competition_ft/: data builders, the eval, the training config and Modal launchers.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
 # and the submitted commit is your submission.
-base_commit: ""
+base_commit: "f08583f65e4bb927f0f3d61d6d16daaa01ef7824"
 
 # ------------------------------------------------------------------------------------------------------------
 # 2. How we run it                                                                              (every track)
@@ -54,11 +62,11 @@ base_commit: ""
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "torchrun --nproc_per_node=1 scripts/training/distillation/self_distill.py competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml --seed=1001 --output_dir=/tmp/diag-opsd-12dom-rehearse-s1001 --report_to=none"  # ONE command that reproduces your result
+  config: "competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml"  # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H100"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 51       # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +76,45 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
+  metric: "DualDB held-out dual-DB exact, up to 4 turns"        # what you measured, for example "tokens per second per GPU" or "task success"
+  unit: "% of 312 questions"
+  baseline: 35.69   # headline number WITHOUT your change (base commit, or the base model)
+  value: 68.37      # the same WITH it
+  repeats: 3        # how many times you measured each side. At least 3.
+  seed: 1001
+  conditions: >-
+    312 held-out questions in 6 domains not used in training. A query counts only if it returns the right rows on
+    both databases of its question. Up to 4 turns, with read-only probe queries. Eval seeds 42, 123 and 456,
+    temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0 (image halo:vllm-0.32.0-1.3.0) serving the adapter with
+    --enable-lora. value is the published adapter (training seed 1001). Means over training seeds 1001-1003 are
+    points below. Numbers are rounded against us: the adapter down, the base model up.
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+    - {label: "held-out, 4 turns, mean of training seeds 1001-1003 (68.37 / 83.54 / 71.26, sd 8.06)", baseline: 35.69, value: 74.39}
+    - {label: "held-out, one turn, seed 1001", baseline: 33.45, value: 77.24}
+    - {label: "held-out, one turn, mean of training seeds 1001-1003", baseline: 33.45, value: 75.85}
+    - {label: "fresh_v2: 104 questions in 2 new domains, scored once after the recipe was chosen, seed 1001", baseline: 58.34, value: 68.58}
+    - {label: "fresh_v2, mean of training seeds 1001-1003 (68.58 / 74.35 / 72.43, sd 2.94)", baseline: 58.34, value: 71.79}
+    - {label: "fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001", baseline: 67.63, value: 63.78}
+    - {label: "fresh_v1, mean of training seeds 1001-1003 (63.78 / 66.98 / 80.12, sd 8.67)", baseline: 67.63, value: 70.29}
+    - {label: "BIRD Mini-Dev execution accuracy %, 500 questions, seed 1001", baseline: 13.20, value: 15.60}
+    - {label: "BIRD Mini-Dev, mean of training seeds 1001-1003", baseline: 13.20, value: 14.86}
+    - {label: "MMLU-Pro % (300 questions, 3 eval seeds), seed 1001", baseline: 64.78, value: 62.88}
+    - {label: "IFBench prompt-strict % (300, 3 eval seeds), seed 1001", baseline: 23.78, value: 24.00}
+    - {label: "BFCL_v3 correct of 250, greedy, seed 1001", baseline: 227, value: 224}
+    - {label: "BFCL_v3 correct of 250, mean of training seeds 1001-1003", baseline: 227, value: 223.66}
+    - {label: "MMLU-Pro % (1,000, greedy, paired), seed 1001", baseline: 64.70, value: 64.00}
+    - {label: "IFBench prompt-strict % (300, greedy, paired), seed 1001", baseline: 25.00, value: 23.00}
+    - {label: "LiveCodeBench pass@1 % (175 problems from 2025-01-01, greedy, paired), seed 1001", baseline: 29.15, value: 30.28}
+    - {label: "GPQA Diamond % (198, greedy, paired), seed 1001", baseline: 45.96, value: 44.94}
+    - {label: "AIME25 % (30, greedy, paired), seed 1001", baseline: 26.67, value: 23.33}
+    - {label: "eval_command from a clean clone on Modal, published adapter", baseline: 35.80, value: 68.16}
+    - {label: "run.command from a clean clone on Modal (seed 1001 retrained), then eval_command", baseline: 35.80, value: 76.28}
+    - {label: "optional EAGLE-3 draft head, seed 1001: tokens per second, one request at a time, 50 held-out prompts, greedy (baseline is the adapter without the head)", baseline: 121.3, value: 221.1}
+    - {label: "optional EAGLE-3 draft head, seed 1001: held-out, 4 turns (baseline is the adapter without the head, same job)", baseline: 68.48, value: 67.95}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -102,15 +137,15 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: ""        # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "AlbertSteenstrup/Ministral-3-8B-DualDB-SQL-LoRA"  # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
-  recipe: ""            # path of the Halo config you trained with
-  command: ""           # the training command you ran. Its seed goes in result.seed.
-  dataset: ""           # where your FULL training dataset is, on HuggingFace
-  dataset_code: ""      # path of the code that generated it
-  generated_with: []    # models that generated the data, each as "<service>: <model>"
-  eval_command: ""      # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
-  eval_data: ""         # where your eval data is. Scores for the base model and yours go in result.baseline/.value
+  recipe: "competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml"  # path of the Halo config you trained with
+  command: "torchrun --nproc_per_node=1 scripts/training/distillation/self_distill.py competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml --seed=1001 --output_dir=/tmp/diag-opsd-12dom-rehearse-s1001 --report_to=none"  # the training command you ran. Its seed goes in result.seed.
+  dataset: "https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-diag-opsd"  # where your FULL training dataset is, on HuggingFace
+  dataset_code: "competition_ft/data_gen/build_rehearsal_mix.py"  # path of the code that generated it
+  generated_with: ["Modal: mistralai/Ministral-3-8B-Instruct-2512-BF16"]  # models that generated the data, each as "<service>: <model>"
+  eval_command: "python competition_ft/eval_dualdb.py --model <served model name>"  # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
+  eval_data: "https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-diag-opsd"  # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
                         # about what you fine-tuned with Halo, with a link to your writeup
 
@@ -149,17 +184,30 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
+  - "On-policy self-distillation, https://arxiv.org/abs/2601.18734, run with Halo's self_distill.py. We add the hints built from the model's own failed queries."
+  - "SQaLe-2, https://huggingface.co/datasets/trl-lab/SQaLe-2-text-to-SQL-Queries and -Schemas (MIT): prompts of the rehearsal rows."
+  - "EAGLE-3 draft head, https://huggingface.co/flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512 (Apache-2.0), unchanged except its format, in the optional faster serve line."
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
 artifacts: []       # paths with logs, traces or profiles
-agents: []          # coding agents used: - {name: "Claude Code", model: "..."}
+agents:             # coding agents used: - {name: "Claude Code", model: "..."}
+  - {name: "Claude Code", model: "claude-opus-5-5"}
+  - {name: "Antigravity", model: "Gemini Neon"}
+  - {name: "Codex", model: "Astra 6.2"}
 notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+limitations: >-     # free form: where it does not help, what it costs, what you did not test
+  The 22 domains are synthetic and written by one team. Questions in a domain come from 13 templates, so the held-out score measures new schemas and data, not new kinds of question.
+  Results vary a lot by training seed: held-out 68.37 / 83.54 / 71.26 for seeds 1001-1003.
+  On fresh_v1 the gain is not clear: seed 1001 is below the base model (63.78 vs 67.63). There the fine-tuned model gets about half as many moderate questions right as the base model.
+  The fine-tuned model never runs a probe query before its answer; the base model sometimes does.
+  BFCL_v3 is 3 items lower than the base model for seed 1001 (224 vs 227). IFBench and AIME25 are lower in the greedy check, but not significantly.
+  BIRD scores are low for every model, because the 2026-10-26 revision of BIRD Mini-Dev is harder. Compare them only within this harness.
+  One general SQL training row shares the table name `recipes` with a held-out domain. Nothing else overlaps (decontamination report in the dataset).
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {}           # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
+extra: {model: "mistralai/Ministral-3-8B-Instruct-2512-BF16"}  # for example {model: "openai/gpt-oss-20b", reference_row: "gpt-oss-20b-sft-ep8"}
