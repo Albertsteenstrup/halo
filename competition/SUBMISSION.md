@@ -67,6 +67,9 @@ measured without the head.
 --speculative-config '{"method": "eagle3", "model": "AlbertSteenstrup/Ministral-3-8B-Instruct-2512-EAGLE3-vLLM", "num_speculative_tokens": 3}'
 ```
 
+`modal run competition_ft/modal/modal_sql_speed.py` measures the speed and the held-out score with and without
+the head on one Modal H100.
+
 Score the base model and the adapter on the 312 held-out items (4 turns, eval seeds 42, 123 and 456, T 0.2):
 
 ```bash
