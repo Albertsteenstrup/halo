@@ -348,7 +348,7 @@ def format_sqale2_record(
     verify_sqlite: bool = False,
     rng: Optional[random.Random] = None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
-    """Format a joined SQaLe-2 query + schema into our unified training record.
+    """Format a joined SQaLe-2 query + schema into my unified training record.
 
     Returns `(record, skip_reason)`.
     """

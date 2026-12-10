@@ -13,7 +13,7 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-We post-trained Ministral 3 8B with Halo's on-policy self-distillation (`scripts/training/distillation/self_distill.py`)
+I post-trained Ministral 3 8B with Halo's on-policy self-distillation (`scripts/training/distillation/self_distill.py`)
 to write SQLite queries that give the right rows on two databases with the same tables but different data.
 For each training question the base model often gets wrong, a script builds a hint from one of its own failed tries:
 what went wrong, where its result differs from the right one, the failed query, a rule for the pitfall and the
@@ -25,7 +25,7 @@ other SQL skills. The new code is in `competition_ft/`: data builders, the eval,
 
 On 312 held-out questions in 6 domains not used in training, with up to 4 turns, dual-DB exact is **35.69% for the
 base model and 68.37% for the published adapter**, training seed 1001. Each side is the mean of eval seeds 42, 123 and 456,
-temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0, one H100. Numbers are rounded against us.
+temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0, one H100. Numbers are rounded against me.
 
 | Measured point | Base | Adapter |
 |---|---:|---:|
@@ -85,9 +85,9 @@ VLLM_SERVER_URL=http://127.0.0.1:8000/v1 python competition_ft/eval_dualdb.py --
 
 <!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
 
-- On-policy self-distillation ([arXiv:2601.18734](https://arxiv.org/abs/2601.18734)), run with Halo's `self_distill.py`. We add the hints: built from the model's own failed queries and how their results differ on two databases.
+- On-policy self-distillation ([arXiv:2601.18734](https://arxiv.org/abs/2601.18734)), run with Halo's `self_distill.py`. I add the hints: built from the model's own failed queries and how their results differ on two databases.
 - SQaLe-2 ([trl-lab/SQaLe-2-text-to-SQL-Queries](https://huggingface.co/datasets/trl-lab/SQaLe-2-text-to-SQL-Queries) and `-Schemas`, MIT): the prompts of the rehearsal rows.
-- The EAGLE-3 draft head [flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512](https://huggingface.co/flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512) (Apache-2.0), used unchanged in the optional faster serve line; we only converted its format.
+- The EAGLE-3 draft head [flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512](https://huggingface.co/flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512) (Apache-2.0), used unchanged in the optional faster serve line; I only converted its format.
 
 ## Limits
 

@@ -35,7 +35,7 @@ title: "Ministral 3 8B learns SQL from hints about its own failed queries (Halo 
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
-  We post-trained Ministral 3 8B with Halo's on-policy self-distillation (scripts/training/distillation/self_distill.py)
+  I post-trained Ministral 3 8B with Halo's on-policy self-distillation (scripts/training/distillation/self_distill.py)
   to write SQLite queries that are right on two databases at once. For each training question the base model often
   gets wrong, a script builds a hint from one of its failed tries: what went wrong, where its result differs from the
   right one, the failed query, a rule for the pitfall and the checked answer. Only the teacher pass sees the hint, so
@@ -88,7 +88,7 @@ result:
     both databases of its question. Up to 4 turns, with read-only probe queries. Eval seeds 42, 123 and 456,
     temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0 (image halo:vllm-0.32.0-1.3.0) serving the adapter with
     --enable-lora. value is the published adapter (training seed 1001). Means over training seeds 1001-1003 are
-    points below. Numbers are rounded against us: the adapter down, the base model up.
+    points below. Numbers are rounded against me: the adapter down, the base model up.
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
@@ -188,7 +188,7 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: []
 builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
-  - "On-policy self-distillation, https://arxiv.org/abs/2601.18734, run with Halo's self_distill.py. We add the hints built from the model's own failed queries."
+  - "On-policy self-distillation, https://arxiv.org/abs/2601.18734, run with Halo's self_distill.py. I add the hints built from the model's own failed queries."
   - "SQaLe-2, https://huggingface.co/datasets/trl-lab/SQaLe-2-text-to-SQL-Queries and -Schemas (MIT): prompts of the rehearsal rows."
   - "EAGLE-3 draft head, https://huggingface.co/flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512 (Apache-2.0), unchanged except its format, in the optional faster serve line."
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone

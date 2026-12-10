@@ -901,7 +901,7 @@ def launch_environmental_grpo(
 ) -> Any:
     """Register `"sqlite_dual_db"` and delegate to Halo's `environmental.py` `main()`.
 
-    Allows running Async GRPO with our custom environment inside the stock Halo
+    Allows running Async GRPO with my custom environment inside the stock Halo
     1.3.0 container with zero edits to Halo's core codebase:
         python3 competition_ft/sql_env.py --env_name=sqlite_dual_db ...
     """
