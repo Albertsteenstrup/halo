@@ -38,7 +38,8 @@ temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0, one H100. Numbers are round
 | IFBench prompt-strict (300, 3 eval seeds), seed 1001 | 23.78 | 24.00 |
 | BFCL_v3 correct of 250, greedy, seed 1001 / mean of 3 | 227 | 224 / 223.66 |
 | Greedy, item by item, seed 1001: MMLU-Pro (1,000) / IFBench / LiveCodeBench (175) / GPQA Diamond / AIME25 | 64.70 / 25.00 / 29.15 / 45.96 / 26.67 | 64.00 / 23.00 / 30.28 / 44.94 / 23.33 |
-| Clean clone on Modal: eval command on the published adapter / retrain with `run.command` (seed 1001) | 35.80 | 68.16 / 76.28 |
+| Clean clone of an earlier commit on Modal: eval command on the published adapter / retrain with `run.command` (seed 1001) | 35.80 | 68.16 / 76.28 |
+| Clean clone of this branch on Modal: eval command on the published adapter / retrain with `run.command` (seed 1001) | 34.73 | 68.26 / 72.54 |
 
 No general-skills task differs from the base model at p < 0.05 in an item-by-item McNemar test.
 

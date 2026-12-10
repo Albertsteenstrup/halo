@@ -111,8 +111,10 @@ result:
     - {label: "LiveCodeBench pass@1 % (175 problems from 2025-01-01, greedy, paired), seed 1001", baseline: 29.15, value: 30.28}
     - {label: "GPQA Diamond % (198, greedy, paired), seed 1001", baseline: 45.96, value: 44.94}
     - {label: "AIME25 % (30, greedy, paired), seed 1001", baseline: 26.67, value: 23.33}
-    - {label: "eval_command from a clean clone on Modal, published adapter", baseline: 35.80, value: 68.16}
-    - {label: "run.command from a clean clone on Modal (seed 1001 retrained), then eval_command", baseline: 35.80, value: 76.28}
+    - {label: "eval_command from a clean clone of an earlier commit on Modal, published adapter", baseline: 35.80, value: 68.16}
+    - {label: "run.command from a clean clone of an earlier commit on Modal (seed 1001 retrained), then eval_command", baseline: 35.80, value: 76.28}
+    - {label: "eval_command from a clean clone of this branch on Modal, published adapter", baseline: 34.73, value: 68.26}
+    - {label: "run.command from a clean clone of this branch on Modal (seed 1001 retrained), then eval_command", baseline: 34.73, value: 72.54}
     - {label: "optional EAGLE-3 draft head, seed 1001: tokens per second, one request at a time, 50 held-out prompts, greedy (baseline is the adapter without the head)", baseline: 121.3, value: 221.1}
     - {label: "optional EAGLE-3 draft head, seed 1001: held-out, 4 turns (baseline is the adapter without the head, same job)", baseline: 68.48, value: 67.95}
 
