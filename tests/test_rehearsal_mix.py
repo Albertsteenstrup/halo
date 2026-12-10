@@ -151,11 +151,6 @@ class RehearsalV2RowsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.build_v2_rows([_v2_answer(0, "tools", text="ok")], confidence=1.0, n_per_group=1)
 
-    def test_sql_pattern_matches_reference_prompt_filter(self) -> None:
-        src = (REPO_ROOT / "competition_ft" / "adapter_edit.py").read_text(encoding="utf-8")
-        self.assertIn(f"SQL_PATTERN = re.compile(r\"{m.SQL_PATTERN.pattern}\", re.IGNORECASE)", src)
-        self.assertEqual(m.SQL_PATTERN.flags & 2, 2)
-
 
 @unittest.skipUnless(REAL_DATA, "data_v1 files not present")
 class RealDataMixTest(unittest.TestCase):

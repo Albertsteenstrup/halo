@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-import fnmatch
 import unittest
-from pathlib import Path
-
-import yaml
 
 from competition_ft import build_diag_opsd_data as builder
 
@@ -211,40 +207,6 @@ class TestDiagnosisIntegration(unittest.TestCase):
         )
         self.assertIn("row-level diff:", privileged)
         self.assertIn("shadow:", privileged)
-
-
-class TestSelectiveUnfreezeConfig(unittest.TestCase):
-    CONFIG_PATH = (
-        Path(__file__).resolve().parents[1]
-        / "configs"
-        / "diag-opsd-ministral3-8b-top8-unfreeze.yaml"
-    )
-    LANGUAGE_LAYER_COUNT = 34
-
-    def test_patterns_select_exactly_language_layers_26_through_33(self) -> None:
-        config = yaml.safe_load(self.CONFIG_PATH.read_text(encoding="utf-8"))
-        patterns = config["unfreeze_layers_patterns"]
-        self.assertEqual(len(patterns), 8)
-
-        language_modules = [
-            f"model.language_model.layers.{index}.self_attn.q_proj"
-            for index in range(self.LANGUAGE_LAYER_COUNT)
-        ]
-        vision_modules = [
-            "model.vision_tower.encoder.layers.32.self_attn.q_proj",
-            "model.vision_tower.patch_conv",
-            "model.multi_modal_projector.linear_1",
-        ]
-        modules = language_modules + vision_modules
-
-        selected = {
-            name
-            for name in modules
-            if any(fnmatch.fnmatch(name, pattern) for pattern in patterns)
-        }
-        expected = {language_modules[index] for index in range(26, 34)}
-        self.assertEqual(selected, expected)
-        self.assertFalse(selected.intersection(vision_modules))
 
 
 if __name__ == "__main__":

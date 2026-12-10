@@ -15,7 +15,7 @@ LAUNCHER_DIR = REPO_ROOT / "competition_ft" / "modal"
 LAUNCHERS = sorted(LAUNCHER_DIR.glob("*.py"))
 # The eval launcher runs this script from the mounted competition_ft/, so its defaults count too.
 MARKER_CHECKED = [*LAUNCHERS, REPO_ROOT / "competition_ft" / "eval_ood_gate.py"]
-OUTSIDE_MARKERS = ("albst", "emmadilemma", "/Volumes/", "workbench", "data_v1")
+OUTSIDE_MARKERS = ("albst", "/Users/", "/Volumes/", "workbench", "data_v1")
 MOUNT_METHODS = ("add_local_dir", "add_local_file")
 CONTAINER_ROOTS = ("/workspace/", "/vol/", "/cache/", "/tmp/")
 HF_REPO_ID = re.compile(r"[\w.-]+/[\w.-]+")

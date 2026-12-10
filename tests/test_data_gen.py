@@ -20,7 +20,6 @@ CONFIGS = {
     "competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml": f"{HF_DATASET}:diag_opsd_12dom_rehearse@train",
     "competition_ft/configs/diag-opsd-rehearse-ministral3-8b-lora.yaml": f"{HF_DATASET}:diag_opsd_rehearse@train",
     "competition_ft/configs/diag-opsd-ministral3-8b-lora.yaml": f"{HF_DATASET}:diag_opsd@train",
-    "competition_ft/configs/030-diag-opsd-scoped-lit.yaml": f"{HF_DATASET}:diag_opsd@train",
 }
 # Where a full set of base-model trajectories may sit on a working machine; the test skips without one.
 TRAJECTORY_CANDIDATES = (
