@@ -23,23 +23,25 @@ other SQL skills. The new code is in `competition_ft/`: data builders, the eval,
 
 ## Result
 
-On 312 held-out questions in 6 domains not used in training, with up to 4 turns, dual-DB exact is **35.69% for the
-base model and 68.37% for the published adapter**, training seed 1001. Each side is the mean of eval seeds 42, 123 and 456,
+On 312 held-out questions in 6 domains not used in training, with up to 4 turns, dual-DB exact is **33.45% for the
+base model and 72.64% for the published adapter**, training seed 1001. Each side is the mean of eval seeds 42, 123 and 456,
 temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0, one H100. Numbers are rounded against me.
+The eval sends each question as its two chat messages. Before commit `504cc515` it sent them as one text; the
+manifest keeps every number measured that way under "old prompt form".
 
 | Measured point | Base | Adapter |
 |---|---:|---:|
-| Held-out, 4 turns, mean of training seeds 1001-1003 (68.37 / 83.54 / 71.26, sd 8.06) | 35.69 | 74.39 |
-| Held-out, one turn, seed 1001 / mean of 3 training seeds | 33.45 | 77.24 / 75.85 |
-| fresh_v2: 104 questions in 2 new domains, scored once after the recipe was chosen, seed 1001 / mean of 3 | 58.34 | 68.58 / 71.79 |
-| fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001 / mean of 3 | 67.63 | 63.78 / 70.29 |
+| Held-out, 4 turns, mean of training seeds 1001-1003 (72.64 / 75.85 / 76.81, sd 2.18) | 33.45 | 75.10 |
+| Held-out, one turn, seed 1001 / mean of 3 training seeds | 32.70 | 72.64 / 75.24 |
+| fresh_v2: 104 questions in 2 new domains, not used to choose the recipe, seed 1001 / mean of 3 | 67.31 | 74.67 / 72.43 |
+| fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001 / mean of 3 | 52.25 | 62.82 / 63.46 |
 | BIRD Mini-Dev execution accuracy (500), seed 1001 / mean of 3 | 13.20 | 15.60 / 14.86 |
 | MMLU-Pro (300, 3 eval seeds), seed 1001 | 64.78 | 62.88 |
 | IFBench prompt-strict (300, 3 eval seeds), seed 1001 | 23.78 | 24.00 |
 | BFCL_v3 correct of 250, greedy, seed 1001 / mean of 3 | 227 | 224 / 223.66 |
 | Greedy, item by item, seed 1001: MMLU-Pro (1,000) / IFBench / LiveCodeBench (175) / GPQA Diamond / AIME25 | 64.70 / 25.00 / 29.15 / 45.96 / 26.67 | 64.00 / 23.00 / 30.28 / 44.94 / 23.33 |
-| Clean clone of an earlier commit on Modal: eval command on the published adapter / retrain with `run.command` (seed 1001) | 35.80 | 68.16 / 76.28 |
-| Clean clone of this branch on Modal: eval command on the published adapter / retrain with `run.command` (seed 1001) | 34.73 | 68.26 / 72.54 |
+| Clean clone of commit `504cc515` on Modal: eval command on the published adapter / retrain with `run.command` (seed 1001) | 33.34 | 72.75 / 75.00 |
+| Old prompt form: held-out, 4 turns, seed 1001 / mean of 3 training seeds (68.37 / 83.54 / 71.26, sd 8.06) | 35.69 | 68.37 / 74.39 |
 
 No general-skills task differs from the base model at p < 0.05 in an item-by-item McNemar test.
 
@@ -60,8 +62,8 @@ vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --host 127.0.0.1 --port 8
 ```
 
 Optional, for faster answers: add a converted copy of a third-party EAGLE-3 draft head to the same line.
-For one request at a time the adapter then writes 221.1 instead of 121.3 tokens per second (50 held-out prompts),
-and the held-out score is 67.95 instead of 68.48, within sampling noise. Every other number on this page is
+For one request at a time the adapter then writes 220.8 instead of 121.0 tokens per second (50 held-out prompts),
+and the held-out score is 72.75 instead of 72.33, within sampling noise. Every other number on this page is
 measured without the head.
 
 ```bash
@@ -92,9 +94,10 @@ VLLM_SERVER_URL=http://127.0.0.1:8000/v1 python competition_ft/eval_dualdb.py --
 ## Limits
 
 - The 22 domains are synthetic and written by one team. Questions in a domain come from 13 templates, so the held-out score measures new schemas and data, not new kinds of question.
-- Results vary a lot by training seed: held-out 68.37 / 83.54 / 71.26 for seeds 1001-1003.
-- On fresh_v1 the gain is not clear: seed 1001 is below the base model (63.78 vs 67.63). There the fine-tuned model gets about half as many moderate questions right as the base model.
-- The fine-tuned model never runs a probe query before its answer; the base model sometimes does.
+- Results vary by training seed: held-out 72.64 / 75.85 / 76.81 for seeds 1001-1003.
+- On fresh_v1 the fine-tuned model gets about half as many moderate questions right as the base model, though its total is higher (seed 1001: 62.82 vs 52.25).
+- No model runs a probe query: each question's system message asks for one final query. With the old prompt form the base model sometimes did.
+- The base model's score depends on the prompt form: with the old form it scored 67.63 on fresh_v1 and 58.34 on fresh_v2, now 52.25 and 67.31.
 - BFCL_v3 is 3 items lower than the base model for seed 1001 (224 vs 227). IFBench and AIME25 are lower in the greedy check, but not significantly.
 - BIRD scores are low for every model, because the 2026-10-26 revision of BIRD Mini-Dev is harder. Compare them only within this harness.
 - One general SQL training row shares the table name `recipes` with a held-out domain. Nothing else overlaps (decontamination report in the dataset).

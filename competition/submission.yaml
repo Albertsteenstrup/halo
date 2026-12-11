@@ -41,7 +41,7 @@ description: >-
   right one, the failed query, a rule for the pitfall and the checked answer. Only the teacher pass sees the hint, so
   the model learns to answer without it the way it would with it. A quarter of the rows are general SQL questions
   answered by the base model itself, which keeps its other SQL skills. On 312 held-out questions in 6 domains it
-  never trained on, the published adapter scores 68.37% against 35.69% for the base model. The new code is in
+  never trained on, the published adapter scores 72.64% against 33.45% for the base model. The new code is in
   competition_ft/: data builders, the eval, the training config and Modal launchers.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
@@ -79,28 +79,30 @@ run:
 result:
   metric: "DualDB held-out dual-DB exact, up to 4 turns"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "% of 312 questions"
-  baseline: 35.69   # headline number WITHOUT your change (base commit, or the base model)
-  value: 68.37      # the same WITH it
+  baseline: 33.45   # headline number WITHOUT your change (base commit, or the base model)
+  value: 72.64      # the same WITH it
   repeats: 3        # how many times you measured each side. At least 3.
   seed: 1001
   conditions: >-
     312 held-out questions in 6 domains not used in training. A query counts only if it returns the right rows on
-    both databases of its question. Up to 4 turns, with read-only probe queries. Eval seeds 42, 123 and 456,
-    temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0 (image halo:vllm-0.32.0-1.3.0) serving the adapter with
-    --enable-lora. value is the published adapter (training seed 1001). Means over training seeds 1001-1003 are
-    points below. Numbers are rounded against me: the adapter down, the base model up.
+    both databases of its question. Up to 4 turns; no model ran a probe query, so each answer came in the first
+    turn. Eval seeds 42, 123 and 456, temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0 (image
+    halo:vllm-0.32.0-1.3.0) serving the adapter with --enable-lora. value is the published adapter (training seed
+    1001). Means over training seeds 1001-1003 are points below. Numbers are rounded against me: the adapter down,
+    the base model up. The eval sends each question as its two chat messages (system, user). Before commit 504cc515
+    it sent them as one text; the numbers measured that way are the points that start with "old prompt form".
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
-    - {label: "held-out, 4 turns, mean of training seeds 1001-1003 (68.37 / 83.54 / 71.26, sd 8.06)", baseline: 35.69, value: 74.39}
-    - {label: "held-out, one turn, seed 1001", baseline: 33.45, value: 77.24}
-    - {label: "held-out, one turn, mean of training seeds 1001-1003", baseline: 33.45, value: 75.85}
-    - {label: "fresh_v2: 104 questions in 2 new domains, scored once after the recipe was chosen, seed 1001", baseline: 58.34, value: 68.58}
-    - {label: "fresh_v2, mean of training seeds 1001-1003 (68.58 / 74.35 / 72.43, sd 2.94)", baseline: 58.34, value: 71.79}
-    - {label: "fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001", baseline: 67.63, value: 63.78}
-    - {label: "fresh_v1, mean of training seeds 1001-1003 (63.78 / 66.98 / 80.12, sd 8.67)", baseline: 67.63, value: 70.29}
+    - {label: "held-out, 4 turns, mean of training seeds 1001-1003 (72.64 / 75.85 / 76.81, sd 2.18)", baseline: 33.45, value: 75.10}
+    - {label: "held-out, one turn, seed 1001", baseline: 32.70, value: 72.64}
+    - {label: "held-out, one turn, mean of training seeds 1001-1003", baseline: 32.70, value: 75.24}
+    - {label: "fresh_v2: 104 questions in 2 new domains, not used to choose the recipe, seed 1001", baseline: 67.31, value: 74.67}
+    - {label: "fresh_v2, mean of training seeds 1001-1003 (74.67 / 73.71 / 68.91, sd 3.09)", baseline: 67.31, value: 72.43}
+    - {label: "fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001", baseline: 52.25, value: 62.82}
+    - {label: "fresh_v1, mean of training seeds 1001-1003 (62.82 / 63.78 / 63.78, sd 0.56)", baseline: 52.25, value: 63.46}
     - {label: "BIRD Mini-Dev execution accuracy %, 500 questions, seed 1001", baseline: 13.20, value: 15.60}
     - {label: "BIRD Mini-Dev, mean of training seeds 1001-1003", baseline: 13.20, value: 14.86}
     - {label: "MMLU-Pro % (300 questions, 3 eval seeds), seed 1001", baseline: 64.78, value: 62.88}
@@ -112,12 +114,24 @@ result:
     - {label: "LiveCodeBench pass@1 % (175 problems from 2025-01-01, greedy, paired), seed 1001", baseline: 29.15, value: 30.28}
     - {label: "GPQA Diamond % (198, greedy, paired), seed 1001", baseline: 45.96, value: 44.94}
     - {label: "AIME25 % (30, greedy, paired), seed 1001", baseline: 26.67, value: 23.33}
-    - {label: "eval_command from a clean clone of an earlier commit on Modal, published adapter", baseline: 35.80, value: 68.16}
-    - {label: "run.command from a clean clone of an earlier commit on Modal (seed 1001 retrained), then eval_command", baseline: 35.80, value: 76.28}
-    - {label: "eval_command from a clean clone of this branch on Modal, published adapter", baseline: 34.73, value: 68.26}
-    - {label: "run.command from a clean clone of this branch on Modal (seed 1001 retrained), then eval_command", baseline: 34.73, value: 72.54}
-    - {label: "optional EAGLE-3 draft head, seed 1001: tokens per second, one request at a time, 50 held-out prompts, greedy (baseline is the adapter without the head)", baseline: 121.3, value: 221.1}
-    - {label: "optional EAGLE-3 draft head, seed 1001: held-out, 4 turns (baseline is the adapter without the head, same job)", baseline: 68.48, value: 67.95}
+    - {label: "eval_command from a clean clone of commit 504cc515 on Modal, published adapter", baseline: 33.34, value: 72.75}
+    - {label: "run.command from a clean clone of commit 504cc515 on Modal (seed 1001 retrained), then eval_command", baseline: 33.34, value: 75.00}
+    - {label: "optional EAGLE-3 draft head, seed 1001: tokens per second, one request at a time, 50 held-out prompts, greedy (baseline is the adapter without the head)", baseline: 121.0, value: 220.8}
+    - {label: "optional EAGLE-3 draft head, seed 1001: held-out, 4 turns (baseline is the adapter without the head, same job)", baseline: 72.33, value: 72.75}
+    - {label: "old prompt form: held-out, 4 turns, published adapter (seed 1001)", baseline: 35.69, value: 68.37}
+    - {label: "old prompt form: held-out, 4 turns, mean of training seeds 1001-1003 (68.37 / 83.54 / 71.26, sd 8.06)", baseline: 35.69, value: 74.39}
+    - {label: "old prompt form: held-out, one turn, seed 1001", baseline: 33.45, value: 77.24}
+    - {label: "old prompt form: held-out, one turn, mean of training seeds 1001-1003", baseline: 33.45, value: 75.85}
+    - {label: "old prompt form: fresh_v2: 104 questions in 2 new domains, scored once after the recipe was chosen, seed 1001", baseline: 58.34, value: 68.58}
+    - {label: "old prompt form: fresh_v2, mean of training seeds 1001-1003 (68.58 / 74.35 / 72.43, sd 2.94)", baseline: 58.34, value: 71.79}
+    - {label: "old prompt form: fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001", baseline: 67.63, value: 63.78}
+    - {label: "old prompt form: fresh_v1, mean of training seeds 1001-1003 (63.78 / 66.98 / 80.12, sd 8.67)", baseline: 67.63, value: 70.29}
+    - {label: "old prompt form: eval_command from a clean clone of an earlier commit on Modal, published adapter", baseline: 35.80, value: 68.16}
+    - {label: "old prompt form: run.command from a clean clone of an earlier commit on Modal (seed 1001 retrained), then eval_command", baseline: 35.80, value: 76.28}
+    - {label: "old prompt form: eval_command from a clean clone of commit a397d3ef on Modal, published adapter", baseline: 34.73, value: 68.26}
+    - {label: "old prompt form: run.command from a clean clone of commit a397d3ef on Modal (seed 1001 retrained), then eval_command", baseline: 34.73, value: 72.54}
+    - {label: "old prompt form: optional EAGLE-3 draft head, seed 1001: tokens per second, one request at a time, 50 held-out prompts, greedy (baseline is the adapter without the head)", baseline: 121.3, value: 221.1}
+    - {label: "old prompt form: optional EAGLE-3 draft head, seed 1001: held-out, 4 turns (baseline is the adapter without the head, same job)", baseline: 68.48, value: 67.95}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -204,9 +218,10 @@ agents:             # coding agents used: - {name: "Claude Code", model: "..."}
 notes: ""           # free form: anything else the judges should know
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
   The 22 domains are synthetic and written by one team. Questions in a domain come from 13 templates, so the held-out score measures new schemas and data, not new kinds of question.
-  Results vary a lot by training seed: held-out 68.37 / 83.54 / 71.26 for seeds 1001-1003.
-  On fresh_v1 the gain is not clear: seed 1001 is below the base model (63.78 vs 67.63). There the fine-tuned model gets about half as many moderate questions right as the base model.
-  The fine-tuned model never runs a probe query before its answer; the base model sometimes does.
+  Results vary by training seed: held-out 72.64 / 75.85 / 76.81 for seeds 1001-1003.
+  On fresh_v1 the fine-tuned model gets about half as many moderate questions right as the base model, though its total is higher (seed 1001: 62.82 vs 52.25).
+  No model runs a probe query: each question's system message asks for one final query. With the old prompt form the base model sometimes did.
+  The base model's score depends on the prompt form: with the old form it scored 67.63 on fresh_v1 and 58.34 on fresh_v2, now 52.25 and 67.31.
   BFCL_v3 is 3 items lower than the base model for seed 1001 (224 vs 227). IFBench and AIME25 are lower in the greedy check, but not significantly.
   BIRD scores are low for every model, because the 2026-10-26 revision of BIRD Mini-Dev is harder. Compare them only within this harness.
   One general SQL training row shares the table name `recipes` with a held-out domain. Nothing else overlaps (decontamination report in the dataset).

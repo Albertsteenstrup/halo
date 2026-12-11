@@ -1,7 +1,7 @@
 """Measure the optional EAGLE-3 draft head of competition/SUBMISSION.md on one Modal H100: the published adapter served
 with the `vllm serve` line, then with its `--speculative-config` (k=3). Per arm: decode tok/s one request at a time on
 50 held-out first-turn prompts, tok/s at 32 concurrent on all 312, draft acceptance and the eval_dualdb.py score.
-Measured: plain 121.3 tok/s, with the head 221.1 tok/s; score 68.48 vs 67.95. Report: /tmp/sql-speed/bench.json.
+Measured: plain 121.0 tok/s, with the head 220.8 tok/s; score 72.33 vs 72.75. Report: /tmp/sql-speed/bench.json.
     modal run competition_ft/modal/modal_sql_speed.py
 """
 
