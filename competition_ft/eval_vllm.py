@@ -236,6 +236,8 @@ def _build_initial_messages(
     default_system_prompt: str,
 ) -> List[Dict[str, str]]:
     raw_messages = row.get("messages")
+    if not raw_messages and isinstance(row.get("prompt"), list):
+        raw_messages = row["prompt"]  # a DualDB item holds its two chat messages (system, user) under `prompt`
     if isinstance(raw_messages, list) and raw_messages:
         messages = [
             {"role": str(m["role"]), "content": str(m.get("content", ""))}

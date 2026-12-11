@@ -13,6 +13,7 @@ From the repo root:
 The rollouts are 8 base-model samples per training item (mistralai/Ministral-3-8B-Instruct-2512-BF16 served by
 vLLM, `competition_ft/eval_vllm.py --mode single --seeds 101,...,108 --temperature 0.8 --max_tokens 1024`).
 They are the only model output in the data and cannot be regenerated bit for bit, so they ship as a file.
+They were sampled while eval_vllm.py still sent an item's prompt list as one text; it now sends it as chat messages.
 Every output is checked against the sha256 below; a mismatch exits non-zero. Seven hints in diag_opsd_12dom.jsonl
 quote a failed query that calls SQLite's 'now', so their numbers can change with the clock; that file is checked
 with those hints blanked, and the published file on HuggingFace is the one that was trained on.

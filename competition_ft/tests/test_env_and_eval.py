@@ -27,6 +27,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from competition_ft import eval_vllm, sql_env, sql_verifier  # noqa: E402
+from competition_ft.data_gen.build_sql_data import build_items  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -662,6 +663,17 @@ class TestEvalVLLMEndToEnd(unittest.TestCase):
         self.assertNotEqual(
             eval_vllm.derive_request_seed(42, "row_1", 1),
             eval_vllm.derive_request_seed(42, "row_1", 2),
+        )
+
+    def test_a_prompt_that_is_a_list_of_chat_messages_is_sent_as_messages(self) -> None:
+        item = build_items()["eval.jsonl"][0]
+        self.assertEqual([turn["role"] for turn in item["prompt"]], ["system", "user"])
+        self.assertIn("\n", item["prompt"][1]["content"])
+        for default in (sql_env.SYSTEM_PROMPT_SINGLE, sql_env.SYSTEM_PROMPT_INTERACTIVE):
+            self.assertEqual(eval_vllm._build_initial_messages(item, default), item["prompt"])
+        self.assertEqual(
+            eval_vllm._build_initial_messages({"prompt": "Count the orders."}, "DEFAULT"),
+            [{"role": "system", "content": "DEFAULT"}, {"role": "user", "content": "Count the orders."}],
         )
 
     def test_single_turn_3_seeds_cli_and_secret_hygiene(self) -> None:
