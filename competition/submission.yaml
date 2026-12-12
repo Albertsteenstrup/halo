@@ -194,7 +194,7 @@ finetune:
   checkpoint: "AlbertSteenstrup/Ministral-3-8B-SQL-Finance-LoRA"  # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml"  # path of the Halo config you trained with
-  command: "torchrun --nproc_per_node=1 scripts/training/distillation/self_distill.py competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml --seed=1001 --output_dir=/tmp/diag-opsd-12dom-rehearse-s1001 --report_to=none"  # the training command you ran. Its seed goes in result.seed.
+  command: "bash competition_ft/train_sql_finance.sh 1001 /tmp/sql-finance-s1001"  # the training command you ran. Its seed goes in result.seed.
   dataset: "https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-finance-stages"  # where your FULL training dataset is, on HuggingFace
   dataset_code: "competition_ft/data_gen/stage_rows.py"  # path of the code that generated it
   generated_with: ["GPU cluster: mistralai/Ministral-3-8B-Instruct-2512-BF16 and the stage-1 and stage-2 adapters trained on it", "Modal: mistralai/Ministral-3-8B-Instruct-2512-BF16"]  # models that generated the data, each as "<service>: <model>"
