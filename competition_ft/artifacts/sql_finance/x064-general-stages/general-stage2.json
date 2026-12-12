@@ -1,0 +1,56 @@
+{
+ "mmlu_pro": {
+  "accuracy": {
+   "mean": 0.625556,
+   "std": 0.010184
+  },
+  "extracted_rate": {
+   "mean": 0.926667,
+   "std": 0.01453
+  },
+  "generation_errors": {
+   "mean": 0.0,
+   "std": 0.0
+  }
+ },
+ "ifbench": {
+  "generation_errors": {
+   "mean": 0.0,
+   "std": 0.0
+  },
+  "instruction_strict_accuracy": {
+   "mean": 0.249031,
+   "std": 0.016011
+  },
+  "instructions_passed": {
+   "mean": 85.666667,
+   "std": 5.507571
+  },
+  "instructions_total": {
+   "mean": 344.0,
+   "std": 0.0
+  },
+  "prompt_strict_accuracy": {
+   "mean": 0.232222,
+   "std": 0.015396
+  }
+ },
+ "bird_mini_dev": {
+  "exec_valid_rate": {
+   "mean": 0.678,
+   "std": 0.0151
+  },
+  "execution_accuracy": {
+   "mean": 0.128667,
+   "std": 0.010263
+  },
+  "generation_errors": {
+   "mean": 0.0,
+   "std": 0.0
+  },
+  "readonly_valid_rate": {
+   "mean": 0.997333,
+   "std": 0.001155
+  }
+ }
+}

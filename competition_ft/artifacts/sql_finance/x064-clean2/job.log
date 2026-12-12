@@ -1,0 +1,54 @@
+run=x064-clean2 job=[cluster job] src=082817c2eac4 hours=6 host=[cluster node] start=2026-12-12T19:53:00Z
+$ bash $JOBS/x064_clean-e30c8c7477.sh score_all-68a67ac600.sh serve_eval-4de21f60f5.py math_eval-c4ed5549a0.sh finance_eval-9d06a52c96.sh tatqa_test-de7ca7498e.jsonl finqa_test-9717857a28.jsonl
+Ran 241 tests in 165.901s
+OK (skipped=5)
+[x064] 19:55:58 run.command
+[train_sql_finance] 19:55:58 stage 1
+[train_routed] row scales on 238 matrices, 3.47e-05 to 74.6
+{'train_runtime': '1192', 'train_samples_per_second': '3.943', 'train_steps_per_second': '0.247', 'train_loss': '0.04763', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 1023426, 'epoch': '3'}
+[train_routed] confidence gate (drop 0.1) dropped 501 of 4701 rows
+[train_routed] folded the row scales into 238 B matrices of $R/out/x064-clean2/rerun/stage1/checkpoint-196
+[train_routed] folded the row scales into 238 B matrices of $R/out/x064-clean2/rerun/stage1/checkpoint-294
+[train_sql_finance] 20:16:30 stage 2 from $R/out/x064-clean2/rerun/stage1/checkpoint-294
+[train_routed] row scales on 238 matrices, 3.47e-05 to 74.6
+[train_routed] started from the 238 adapter matrices of $R/out/x064-clean2/rerun/stage1/checkpoint-294
+{'train_runtime': '626.7', 'train_samples_per_second': '3.629', 'train_steps_per_second': '0.115', 'train_loss': '0.2314', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 723896, 'epoch': '2'}
+[train_routed] confidence gate (drop 0.1) dropped 246 of 2274 rows
+[train_routed] option rows: 2274 row visits, 242760 option tokens trained, 437984 tokens before them not trained, mean weight 0.606
+[train_routed] folded the row scales into 238 B matrices of $R/out/x064-clean2/rerun/stage2/checkpoint-36
+[train_routed] folded the row scales into 238 B matrices of $R/out/x064-clean2/rerun/stage2/checkpoint-72
+[train_sql_finance] 20:27:29 stage 3 from $R/out/x064-clean2/rerun/stage2/checkpoint-72
+[train_routed] row scales on 238 matrices, 8.99e-07 to 114
+[train_routed] started from the 238 adapter matrices of $R/out/x064-clean2/rerun/stage2/checkpoint-72
+{'train_runtime': '1118', 'train_samples_per_second': '3.95', 'train_steps_per_second': '0.247', 'train_loss': '0.1011', 'parallelism/dp_size': 1, 'num_unmasked_output_tokens_seen': 600045, 'epoch': '3'}
+[train_routed] confidence gate (drop 0.1) dropped 481 of 4416 rows
+[train_routed] opening tags: 810 of 4416 responses opened with the answer tag; 2430 tag tokens took the anchor alone
+[train_routed] folded the row scales into 238 B matrices of $R/out/x064-clean2/rerun/stage3/checkpoint-184
+[train_routed] folded the row scales into 238 B matrices of $R/out/x064-clean2/rerun/stage3/checkpoint-276
+[train_sql_finance] 20:47:19 adapter $R/out/x064-clean2/rerun/stage3/checkpoint-276
+[x064] run.command took 51 minutes
+[x064] 20:47:19 score $R/out/x064-clean2/rerun/stage3/checkpoint-276 and the published adapter
+[serve_eval] rerun@heldout: dual_db_exact 78.21 ± 0.32
+[serve_eval] rerun@fresh_v1: dual_db_exact 70.83 ± 1.11
+[serve_eval] rerun@fresh_v2: dual_db_exact 69.23 ± 0.96
+[serve_eval] rerun@fresh_v3: dual_db_exact 60.90 ± 0.56
+[serve_eval] rerun@fresh_v4: dual_db_exact 78.53 ± 0.56
+[serve_eval] rerun@fresh_v5: dual_db_exact 40.54 ± 1.55
+[serve_eval] published@heldout: dual_db_exact 79.17 ± 0.64
+[serve_eval] published@fresh_v1: dual_db_exact 81.41 ± 1.47
+[serve_eval] published@fresh_v2: dual_db_exact 66.03 ± 1.11
+[serve_eval] published@fresh_v3: dual_db_exact 62.82 ± 0.56
+[serve_eval] published@fresh_v4: dual_db_exact 82.69 ± 1.44
+[serve_eval] published@fresh_v5: dual_db_exact 44.55 ± 1.00
+[math_eval] rerun@math500_all: { "items": 500, "seeds": [ 42, 123, 456 ], "accuracy_base": 0.7027, "accuracy_model": 0.6707, "diff_pp": -3.2, "pairs": { "only_base_correct": 170, "only_model_correct": 122, "mcnemar_exact_p": 0.005857253331635567 }, "items_by_seeds_correct": { "base_better": 91, "model_better": 73, "mcnemar_exact_p": 0.184182042366839 }}
+[math_eval] rerun@math500_number: { "items": 316, "seeds": [ 42, 123, 456 ], "accuracy_base": 0.7848, "accuracy_model": 0.7511, "diff_pp": -3.38, "pairs": { "only_base_correct": 89, "only_model_correct": 57, "mcnemar_exact_p": 0.010056475566925294 }, "items_by_seeds_correct": { "base_better": 45, "model_better": 35, "mcnemar_exact_p": 0.31430657986393706 }}
+[math_eval] rerun@gsm8k_test: { "items": 1319, "seeds": [ 42, 123, 456 ], "accuracy_base": 0.9361, "accuracy_model": 0.9095, "diff_pp": -2.65, "pairs": { "only_base_correct": 193, "only_model_correct": 88, "mcnemar_exact_p": 3.456801440384043e-10 }, "items_by_seeds_correct": { "base_better": 100, "model_better": 51, "mcnemar_exact_p": 8.212852870228109e-05 }}
+[math_eval] published@math500_all: { "items": 500, "seeds": [ 42, 123, 456 ], "accuracy_base": 0.7027, "accuracy_model": 0.708, "diff_pp": 0.53, "pairs": { "only_base_correct": 115, "only_model_correct": 123, "mcnemar_exact_p": 0.6501056168839727 }, "items_by_seeds_correct": { "base_better": 61, "model_better": 69, "mcnemar_exact_p": 0.539419552281719 }}
+[math_eval] published@math500_number: { "items": 316, "seeds": [ 42, 123, 456 ], "accuracy_base": 0.7848, "accuracy_model": 0.7806, "diff_pp": -0.42, "pairs": { "only_base_correct": 65, "only_model_correct": 61, "mcnemar_exact_p": 0.7893959446881437 }, "items_by_seeds_correct": { "base_better": 39, "model_better": 38, "mcnemar_exact_p": 1.0 }}
+[math_eval] published@gsm8k_test: { "items": 1319, "seeds": [ 42, 123, 456 ], "accuracy_base": 0.9361, "accuracy_model": 0.9169, "diff_pp": -1.92, "pairs": { "only_base_correct": 160, "only_model_correct": 84, "mcnemar_exact_p": 1.30596672928806e-06 }, "items_by_seeds_correct": { "base_better": 83, "model_better": 53, "mcnemar_exact_p": 0.012604512869782356 }}
+[finance_eval] rerun@tatqa 44s: 0.7771 {'42': {'n': 1663, 'accuracy': 0.7757, 'no_answer': 0, 'truncated': 0}, '123': {'n': 1663, 'accuracy': 0.7769, 'no_answer': 0, 'truncated': 0}, '456': {'n': 1663, 'accuracy': 0.7787, 'no_answer': 0, 'truncated': 0}} {'arithmetic': 0.8574, 'count': 0.9417, 'multi-span': 0.8476, 'span': 0.6685}
+[finance_eval] rerun@finqa 59s: 0.7097 {'42': {'n': 1147, 'accuracy': 0.7036, 'no_answer': 6, 'truncated': 1}, '123': {'n': 1147, 'accuracy': 0.7175, 'no_answer': 5, 'truncated': 2}, '456': {'n': 1147, 'accuracy': 0.7079, 'no_answer': 6, 'truncated': 1}} {'finqa': 0.7097}
+[finance_eval] published@tatqa 45s: 0.7821 {'42': {'n': 1663, 'accuracy': 0.7775, 'no_answer': 1, 'truncated': 0}, '123': {'n': 1663, 'accuracy': 0.7775, 'no_answer': 1, 'truncated': 0}, '456': {'n': 1663, 'accuracy': 0.7913, 'no_answer': 0, 'truncated': 0}} {'arithmetic': 0.8712, 'count': 0.9833, 'multi-span': 0.854, 'span': 0.6625}
+[finance_eval] published@finqa 54s: 0.7184 {'42': {'n': 1147, 'accuracy': 0.721, 'no_answer': 9, 'truncated': 4}, '123': {'n': 1147, 'accuracy': 0.714, 'no_answer': 5, 'truncated': 2}, '456': {'n': 1147, 'accuracy': 0.7201, 'no_answer': 4, 'truncated': 0}} {'finqa': 0.7184}
+[x064] 21:14:30 done
+exit=0 end=2026-12-12T21:14:30Z

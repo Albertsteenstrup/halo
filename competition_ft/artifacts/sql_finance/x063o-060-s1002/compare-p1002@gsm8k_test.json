@@ -1,0 +1,21 @@
+{
+ "items": 1319,
+ "seeds": [
+  42,
+  123,
+  456
+ ],
+ "accuracy_base": 0.9361,
+ "accuracy_model": 0.927,
+ "diff_pp": -0.91,
+ "pairs": {
+  "only_base_correct": 105,
+  "only_model_correct": 69,
+  "mcnemar_exact_p": 0.0077879297776790824
+ },
+ "items_by_seeds_correct": {
+  "base_better": 59,
+  "model_better": 49,
+  "mcnemar_exact_p": 0.38657260898826085
+ }
+}

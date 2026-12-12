@@ -1,0 +1,39 @@
+{
+ "summary": {
+  "items": 1147,
+  "per_seed": {
+   "42": {
+    "n": 1147,
+    "accuracy": 0.7411,
+    "no_answer": 5,
+    "truncated": 0
+   },
+   "123": {
+    "n": 1147,
+    "accuracy": 0.7367,
+    "no_answer": 5,
+    "truncated": 0
+   },
+   "456": {
+    "n": 1147,
+    "accuracy": 0.7411,
+    "no_answer": 4,
+    "truncated": 0
+   }
+  },
+  "accuracy_mean": 0.7396,
+  "accuracy_sd": 0.0025,
+  "categories": {
+   "correct": 2545,
+   "wrong_value": 879,
+   "unparsable": 14,
+   "wrong_span": 3
+  },
+  "by_subject": {
+   "finqa": 0.7396
+  },
+  "by_level": {
+   "None": 0.7396
+  }
+ }
+}

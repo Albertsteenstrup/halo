@@ -1,0 +1,21 @@
+run=x064-general-stages job=[cluster job] src=082817c2eac4 hours=1 host=[cluster node] start=2026-12-12T20:21:47Z
+$ bash $JOBS/x064_general-8661d74f33.sh external_evals064-356952d5bc.tgz stage1=$R/out/x053-pg/train-1001/checkpoint-294 stage2=$R/out/x060-s1001/train-1001/checkpoint-72 d036=AlbertSteenstrup/Ministral-3-8B-DualDB-SQL-LoRA
+[x064] BIRD databases ready
+[x064] 20:25:12 base
+[mmlu_pro] n=300 | acc=0.6400 ± 0.0208
+[ifbench] n=300 | prompt_strict=0.2278 ± 0.0069 | inst_strict=0.2558 ± 0.0058
+[bird_mini_dev] n=500 modes={'real_sqlite': 500} | EX=0.1333 ± 0.0101 | exec_valid=0.6800 ± 0.0178
+[x064] 20:29:03 stage1
+[mmlu_pro] n=300 | acc=0.6256 ± 0.0139
+[ifbench] n=300 | prompt_strict=0.2400 ± 0.0067 | inst_strict=0.2548 ± 0.0067
+[bird_mini_dev] n=500 modes={'real_sqlite': 500} | EX=0.1600 ± 0.0069 | exec_valid=0.6680 ± 0.0040
+[x064] 20:33:33 stage2
+[mmlu_pro] n=300 | acc=0.6256 ± 0.0102
+[ifbench] n=300 | prompt_strict=0.2322 ± 0.0154 | inst_strict=0.2490 ± 0.0160
+[bird_mini_dev] n=500 modes={'real_sqlite': 500} | EX=0.1287 ± 0.0103 | exec_valid=0.6780 ± 0.0151
+[x064] 20:37:44 d036
+[mmlu_pro] n=300 | acc=0.6533 ± 0.0133
+[ifbench] n=300 | prompt_strict=0.2433 ± 0.0167 | inst_strict=0.2636 ± 0.0168
+[bird_mini_dev] n=500 modes={'real_sqlite': 500} | EX=0.1527 ± 0.0058 | exec_valid=0.6873 ± 0.0142
+[x064] 20:42:34 done
+exit=0 end=2026-12-12T20:42:34Z

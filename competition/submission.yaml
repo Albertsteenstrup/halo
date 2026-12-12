@@ -31,18 +31,21 @@ track: "ft-mistral"
 partner_tracks: ["modal"]
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Ministral 3 8B learns SQL from hints about its own failed queries (Halo self-distillation)"
+title: "Ministral 3 8B gets better at SQL and at questions on financial tables, in three Halo stages trained on its own mistakes"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
-  I post-trained Ministral 3 8B with Halo's on-policy self-distillation (scripts/training/distillation/self_distill.py)
-  to write SQLite queries that are right on two databases at once. For each training question the base model often
-  gets wrong, a script builds a hint from one of its failed tries: what went wrong, where its result differs from the
-  right one, the failed query, a rule for the pitfall and the checked answer. Only the teacher pass sees the hint, so
-  the model learns to answer without it the way it would with it. A quarter of the rows are general SQL questions
-  answered by the base model itself, which keeps its other SQL skills. On 312 held-out questions in 6 domains it
-  never trained on, the published adapter scores 72.64% against 33.45% for the base model. The new code is in
-  competition_ft/: data builders, the eval, the training config and Modal launchers.
+  I post-trained Ministral 3 8B with Halo into one LoRA adapter, in three stages that competition_ft/train_sql_finance.sh
+  runs from public data. Stage 1 is Halo's on-policy self-distillation (scripts/training/distillation/self_distill.py)
+  on SQLite queries that must return the right rows on two databases at once: the teacher pass sees a hint built from
+  one of the base model's failed queries, each LoRA row steps by the base model's measured uncertainty in it, and the
+  tenth of responses the teacher is least sure of trains nothing. Stage 2 cuts the stage-1 model's failed answers on
+  3,000 real schemas at the first name SQLite rejects, lets the model write options there, and trains only the options
+  that lead to queries that run. Stage 3 trains on the 1,200 TAT-QA train questions the base model is most uncertain
+  about, with the stage-2 model's own right replies as targets and 27% SQL rehearsal. On 312 held-out SQL questions in
+  6 domains it never trained on, the published adapter scores 80.02% against 33.77% for the base model; on the TAT-QA
+  test, 78.17% against 70.60%. It costs general knowledge: MMLU-Pro is 60.33% against 65.12%. The new code is in
+  competition_ft/.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -63,10 +66,10 @@ base_commit: "f08583f65e4bb927f0f3d61d6d16daaa01ef7824"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "torchrun --nproc_per_node=1 scripts/training/distillation/self_distill.py competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml --seed=1001 --output_dir=/tmp/diag-opsd-12dom-rehearse-s1001 --report_to=none"  # ONE command that reproduces your result
+  command: "bash competition_ft/train_sql_finance.sh 1001 /tmp/sql-finance-s1001"  # ONE command that reproduces your result
   config: "competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml"  # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: "H100"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  hardware: "B200"  # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
   minutes: 51       # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
@@ -79,59 +82,93 @@ run:
 result:
   metric: "DualDB held-out dual-DB exact, up to 4 turns"        # what you measured, for example "tokens per second per GPU" or "task success"
   unit: "% of 312 questions"
-  baseline: 33.45   # headline number WITHOUT your change (base commit, or the base model)
-  value: 72.64      # the same WITH it
+  baseline: 33.77   # headline number WITHOUT your change (base commit, or the base model)
+  value: 80.02      # the same WITH it
   repeats: 3        # how many times you measured each side. At least 3.
   seed: 1001
   conditions: >-
     312 held-out questions in 6 domains not used in training. A query counts only if it returns the right rows on
-    both databases of its question. Up to 4 turns; no model ran a probe query, so each answer came in the first
-    turn. Eval seeds 42, 123 and 456, temperature 0.2, 1,024 tokens per turn, vLLM 0.32.0 (image
-    halo:vllm-0.32.0-1.3.0) serving the adapter with --enable-lora. value is the published adapter (training seed
-    1001). Means over training seeds 1001-1003 are points below. Numbers are rounded against me: the adapter down,
-    the base model up. The eval sends each question as its two chat messages (system, user). Before commit 504cc515
-    it sent them as one text; the numbers measured that way are the points that start with "old prompt form".
+    both databases of its question. Up to 4 turns. Eval seeds 42, 123 and 456, temperature 0.2, 1,024 tokens per
+    turn, vLLM 0.32.0 serving the adapter with --enable-lora on one B200 (GPU cluster), the base model and every adapter
+    in one job. value is the published adapter (training seed 1001); means over training seeds 1001-1003
+    are points below. The finance, math and general-skill points use the same eval seeds and temperature. Numbers
+    are rounded against me: the adapter down, the baseline up.
   # Every point you measured, slowdowns included, and every point your category requires. A submission that
   # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
   # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
   # and 128k.
   points:           # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
-    - {label: "held-out, 4 turns, mean of training seeds 1001-1003 (72.64 / 75.85 / 76.81, sd 2.18)", baseline: 33.45, value: 75.10}
-    - {label: "held-out, one turn, seed 1001", baseline: 32.70, value: 72.64}
-    - {label: "held-out, one turn, mean of training seeds 1001-1003", baseline: 32.70, value: 75.24}
-    - {label: "fresh_v2: 104 questions in 2 new domains, not used to choose the recipe, seed 1001", baseline: 67.31, value: 74.67}
-    - {label: "fresh_v2, mean of training seeds 1001-1003 (74.67 / 73.71 / 68.91, sd 3.09)", baseline: 67.31, value: 72.43}
-    - {label: "fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001", baseline: 52.25, value: 62.82}
-    - {label: "fresh_v1, mean of training seeds 1001-1003 (62.82 / 63.78 / 63.78, sd 0.56)", baseline: 52.25, value: 63.46}
-    - {label: "BIRD Mini-Dev execution accuracy %, 500 questions, seed 1001", baseline: 13.20, value: 15.60}
-    - {label: "BIRD Mini-Dev, mean of training seeds 1001-1003", baseline: 13.20, value: 14.86}
-    - {label: "MMLU-Pro % (300 questions, 3 eval seeds), seed 1001", baseline: 64.78, value: 62.88}
-    - {label: "IFBench prompt-strict % (300, 3 eval seeds), seed 1001", baseline: 23.78, value: 24.00}
-    - {label: "BFCL_v3 correct of 250, greedy, seed 1001", baseline: 227, value: 224}
-    - {label: "BFCL_v3 correct of 250, mean of training seeds 1001-1003", baseline: 227, value: 223.66}
-    - {label: "MMLU-Pro % (1,000, greedy, paired), seed 1001", baseline: 64.70, value: 64.00}
-    - {label: "IFBench prompt-strict % (300, greedy, paired), seed 1001", baseline: 25.00, value: 23.00}
-    - {label: "LiveCodeBench pass@1 % (175 problems from 2025-01-01, greedy, paired), seed 1001", baseline: 29.15, value: 30.28}
-    - {label: "GPQA Diamond % (198, greedy, paired), seed 1001", baseline: 45.96, value: 44.94}
-    - {label: "AIME25 % (30, greedy, paired), seed 1001", baseline: 26.67, value: 23.33}
-    - {label: "eval_command from a clean clone of commit 504cc515 on Modal, published adapter", baseline: 33.34, value: 72.75}
-    - {label: "run.command from a clean clone of commit 504cc515 on Modal (seed 1001 retrained), then eval_command", baseline: 33.34, value: 75.00}
-    - {label: "optional EAGLE-3 draft head, seed 1001: tokens per second, one request at a time, 50 held-out prompts, greedy (baseline is the adapter without the head)", baseline: 121.0, value: 220.8}
-    - {label: "optional EAGLE-3 draft head, seed 1001: held-out, 4 turns (baseline is the adapter without the head, same job)", baseline: 72.33, value: 72.75}
-    - {label: "old prompt form: held-out, 4 turns, published adapter (seed 1001)", baseline: 35.69, value: 68.37}
-    - {label: "old prompt form: held-out, 4 turns, mean of training seeds 1001-1003 (68.37 / 83.54 / 71.26, sd 8.06)", baseline: 35.69, value: 74.39}
-    - {label: "old prompt form: held-out, one turn, seed 1001", baseline: 33.45, value: 77.24}
-    - {label: "old prompt form: held-out, one turn, mean of training seeds 1001-1003", baseline: 33.45, value: 75.85}
-    - {label: "old prompt form: fresh_v2: 104 questions in 2 new domains, scored once after the recipe was chosen, seed 1001", baseline: 58.34, value: 68.58}
-    - {label: "old prompt form: fresh_v2, mean of training seeds 1001-1003 (68.58 / 74.35 / 72.43, sd 2.94)", baseline: 58.34, value: 71.79}
-    - {label: "old prompt form: fresh_v1: 104 questions in 2 other new domains, used as a dev set, seed 1001", baseline: 67.63, value: 63.78}
-    - {label: "old prompt form: fresh_v1, mean of training seeds 1001-1003 (63.78 / 66.98 / 80.12, sd 8.67)", baseline: 67.63, value: 70.29}
-    - {label: "old prompt form: eval_command from a clean clone of an earlier commit on Modal, published adapter", baseline: 35.80, value: 68.16}
-    - {label: "old prompt form: run.command from a clean clone of an earlier commit on Modal (seed 1001 retrained), then eval_command", baseline: 35.80, value: 76.28}
-    - {label: "old prompt form: eval_command from a clean clone of commit a397d3ef on Modal, published adapter", baseline: 34.73, value: 68.26}
-    - {label: "old prompt form: run.command from a clean clone of commit a397d3ef on Modal (seed 1001 retrained), then eval_command", baseline: 34.73, value: 72.54}
-    - {label: "old prompt form: optional EAGLE-3 draft head, seed 1001: tokens per second, one request at a time, 50 held-out prompts, greedy (baseline is the adapter without the head)", baseline: 121.3, value: 221.1}
-    - {label: "old prompt form: optional EAGLE-3 draft head, seed 1001: held-out, 4 turns (baseline is the adapter without the head, same job)", baseline: 68.48, value: 67.95}
+    - {label: "held-out: 312 questions in 6 domains not used in training, 4 turns, published adapter (training seed 1001)", baseline: 33.77, value: 80.02}
+    - {label: "held-out: 312 questions in 6 domains not used in training, 4 turns, mean of training seeds 1001-1003 (80.02 / 75.21 / 81.19, sd 3.17)", baseline: 33.77, value: 78.81}
+    - {label: "fresh_v1: 104 questions in 2 new domains, used as a dev set before, published adapter (training seed 1001)", baseline: 53.53, value: 81.08}
+    - {label: "fresh_v1: 104 questions in 2 new domains, used as a dev set before, mean of training seeds 1001-1003 (81.08 / 71.47 / 78.20, sd 4.93)", baseline: 53.53, value: 76.92}
+    - {label: "fresh_v2: 104 questions in 2 new domains, published adapter (training seed 1001)", baseline: 67.63, value: 65.38}
+    - {label: "fresh_v2: 104 questions in 2 new domains, mean of training seeds 1001-1003 (65.38 / 63.46 / 79.48, sd 8.75)", baseline: 67.63, value: 69.44}
+    - {label: "fresh_v3: 104 questions in 2 new domains, published adapter (training seed 1001)", baseline: 56.42, value: 63.46}
+    - {label: "fresh_v3: 104 questions in 2 new domains, mean of training seeds 1001-1003 (63.46 / 62.50 / 58.33, sd 2.73)", baseline: 56.42, value: 61.43}
+    - {label: "fresh_v4: 208 questions in 4 new domains, published adapter (training seed 1001)", baseline: 67.79, value: 82.85}
+    - {label: "fresh_v4: 208 questions in 4 new domains, mean of training seeds 1001-1003 (82.85 / 70.19 / 63.78, sd 9.70)", baseline: 67.79, value: 72.27}
+    - {label: "fresh_v5: 208 harder questions in 4 new domains, published adapter (training seed 1001)", baseline: 48.88, value: 43.42}
+    - {label: "fresh_v5: 208 harder questions in 4 new domains, mean of training seeds 1001-1003 (43.42 / 42.14 / 45.35, sd 1.61)", baseline: 48.88, value: 43.64}
+    - {label: "MATH-500 (base: GPU cluster job, same items and harness), published adapter (training seed 1001)", baseline: 70.27, value: 70.53}
+    - {label: "MATH-500 (base: GPU cluster job, same items and harness), mean of training seeds 1001-1003 (70.53 / 72.00 / 71.00, sd 0.75)", baseline: 70.27, value: 71.17}
+    - {label: "GSM8K test, 1,319 questions (base: GPU cluster job, same items and harness), published adapter (training seed 1001)", baseline: 93.61, value: 91.76}
+    - {label: "GSM8K test, 1,319 questions (base: GPU cluster job, same items and harness), mean of training seeds 1001-1003 (91.76 / 91.46 / 91.99, sd 0.27)", baseline: 93.61, value: 91.73}
+    - {label: "TAT-QA test, 1,663 questions, published adapter (training seed 1001)", baseline: 70.60, value: 78.17}
+    - {label: "TAT-QA test, 1,663 questions, mean of training seeds 1001-1003 (78.17 / 79.60 / 77.15, sd 1.23)", baseline: 70.60, value: 78.30}
+    - {label: "FinQA test, 1,147 questions, never trained on, published adapter (training seed 1001)", baseline: 71.64, value: 71.96}
+    - {label: "FinQA test, 1,147 questions, never trained on, mean of training seeds 1001-1003 (71.96 / 74.05 / 75.33, sd 1.70)", baseline: 71.64, value: 73.78}
+    - {label: "held-out: 312 questions in 6 domains not used in training, 4 turns: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA (baseline) against the published adapter, seed 1001", baseline: 72.44, value: 80.02}
+    - {label: "fresh_v1: 104 questions in 2 new domains, used as a dev set before: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA (baseline) against the published adapter, seed 1001", baseline: 61.86, value: 81.08}
+    - {label: "fresh_v2: 104 questions in 2 new domains: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA (baseline) against the published adapter, seed 1001", baseline: 73.40, value: 65.38}
+    - {label: "fresh_v3: 104 questions in 2 new domains: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA (baseline) against the published adapter, seed 1001", baseline: 66.35, value: 63.46}
+    - {label: "fresh_v4: 208 questions in 4 new domains: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA (baseline) against the published adapter, seed 1001", baseline: 77.25, value: 82.85}
+    - {label: "fresh_v5: 208 harder questions in 4 new domains: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA (baseline) against the published adapter, seed 1001", baseline: 45.68, value: 43.42}
+    - {label: "held-out: 312 questions in 6 domains not used in training, 4 turns: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 85.58, value: 79.48}
+    - {label: "held-out: 312 questions in 6 domains not used in training, 4 turns: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 85.44, value: 78.52}
+    - {label: "fresh_v1: 104 questions in 2 new domains, used as a dev set before: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 78.21, value: 80.76}
+    - {label: "fresh_v1: 104 questions in 2 new domains, used as a dev set before: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 74.90, value: 77.02}
+    - {label: "fresh_v2: 104 questions in 2 new domains: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 82.06, value: 66.34}
+    - {label: "fresh_v2: 104 questions in 2 new domains: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 78.42, value: 69.65}
+    - {label: "fresh_v3: 104 questions in 2 new domains: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 58.02, value: 63.46}
+    - {label: "fresh_v3: 104 questions in 2 new domains: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 61.86, value: 61.21}
+    - {label: "fresh_v4: 208 questions in 4 new domains: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 84.14, value: 83.65}
+    - {label: "fresh_v4: 208 questions in 4 new domains: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 75.91, value: 72.59}
+    - {label: "fresh_v5: 208 harder questions in 4 new domains: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 45.36, value: 43.42}
+    - {label: "fresh_v5: 208 harder questions in 4 new domains: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 45.68, value: 43.64}
+    - {label: "MATH-500 (base: GPU cluster job, same items and harness): stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 70.20, value: 70.80}
+    - {label: "MATH-500 (base: GPU cluster job, same items and harness): stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 70.27, value: 70.66}
+    - {label: "GSM8K test, 1,319 questions (base: GPU cluster job, same items and harness): stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 91.91, value: 91.71}
+    - {label: "GSM8K test, 1,319 questions (base: GPU cluster job, same items and harness): stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 92.51, value: 91.71}
+    - {label: "TAT-QA test, 1,663 questions: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 70.56, value: 78.19}
+    - {label: "TAT-QA test, 1,663 questions: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 70.25, value: 78.30}
+    - {label: "FinQA test, 1,147 questions, never trained on: stage-2 model (baseline) against the finance stage, training seed 1001, same job", baseline: 73.47, value: 71.64}
+    - {label: "FinQA test, 1,147 questions, never trained on: stage-2 model (baseline) against the finance stage, mean of training seeds 1001-1003", baseline: 73.09, value: 73.66}
+    - {label: "MMLU-Pro, 300 questions, published adapter (training seed 1001)", baseline: 65.12, value: 60.33}
+    - {label: "MMLU-Pro, 300 questions, mean of training seeds 1001-1003 (60.33 / 61.33 / 61.00, sd 0.51)", baseline: 65.12, value: 60.88}
+    - {label: "IFBench prompt-strict, 300 prompts, published adapter (training seed 1001)", baseline: 22.00, value: 22.33}
+    - {label: "IFBench prompt-strict, 300 prompts, mean of training seeds 1001-1003 (22.33 / 23.77 / 23.77, sd 0.83)", baseline: 22.00, value: 23.29}
+    - {label: "BIRD Mini-Dev execution accuracy, 500 questions, published adapter (training seed 1001)", baseline: 13.60, value: 13.86}
+    - {label: "BIRD Mini-Dev execution accuracy, 500 questions, mean of training seeds 1001-1003 (13.86 / 11.20 / 13.46, sd 1.44)", baseline: 13.60, value: 12.84}
+    - {label: "MMLU-Pro, 300 questions: stage-1 model of seed 1001, against the base model in the same job", baseline: 64.00, value: 62.55}
+    - {label: "MMLU-Pro, 300 questions: stage-2 model of seed 1001, against the base model in the same job", baseline: 64.00, value: 62.55}
+    - {label: "MMLU-Pro, 300 questions: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA, against the base model in the same job", baseline: 64.00, value: 65.33}
+    - {label: "IFBench prompt-strict, 300 prompts: stage-1 model of seed 1001, against the base model in the same job", baseline: 22.78, value: 24.00}
+    - {label: "IFBench prompt-strict, 300 prompts: stage-2 model of seed 1001, against the base model in the same job", baseline: 22.78, value: 23.22}
+    - {label: "IFBench prompt-strict, 300 prompts: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA, against the base model in the same job", baseline: 22.78, value: 24.33}
+    - {label: "BIRD Mini-Dev execution accuracy, 500 questions: stage-1 model of seed 1001, against the base model in the same job", baseline: 13.34, value: 16.00}
+    - {label: "BIRD Mini-Dev execution accuracy, 500 questions: stage-2 model of seed 1001, against the base model in the same job", baseline: 13.34, value: 12.86}
+    - {label: "BIRD Mini-Dev execution accuracy, 500 questions: my earlier SQL-only adapter Ministral-3-8B-DualDB-SQL-LoRA, against the base model in the same job", baseline: 13.34, value: 15.26}
+    - {label: "held-out: 312 questions in 6 domains not used in training, 4 turns: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 79.17, value: 78.20}
+    - {label: "fresh_v1: 104 questions in 2 new domains, used as a dev set before: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 81.42, value: 70.83}
+    - {label: "fresh_v2: 104 questions in 2 new domains: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 66.03, value: 69.23}
+    - {label: "fresh_v3: 104 questions in 2 new domains: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 62.83, value: 60.89}
+    - {label: "fresh_v4: 208 questions in 4 new domains: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 82.70, value: 78.52}
+    - {label: "fresh_v5: 208 harder questions in 4 new domains: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 44.56, value: 40.54}
+    - {label: "MATH-500: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 70.80, value: 67.07}
+    - {label: "GSM8K test, 1,319 questions: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 91.69, value: 90.95}
+    - {label: "TAT-QA test, 1,663 questions: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 78.21, value: 77.71}
+    - {label: "FinQA test, 1,147 questions, never trained on: run.command from a clean clone of commit 082817c2 on a GPU cluster (seed 1001 retrained) against the published adapter (baseline), same job", baseline: 71.84, value: 70.97}
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -154,13 +191,13 @@ optimization:
 # 5. Post-training tracks                                                                         (ft-* only)
 # ------------------------------------------------------------------------------------------------------------
 finetune:
-  checkpoint: "AlbertSteenstrup/Ministral-3-8B-DualDB-SQL-LoRA"  # HuggingFace repo with your checkpoint or adapter. Private while you work;
+  checkpoint: "AlbertSteenstrup/Ministral-3-8B-SQL-Finance-LoRA"  # HuggingFace repo with your checkpoint or adapter. Private while you work;
                         # make it public for your final submission.
   recipe: "competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml"  # path of the Halo config you trained with
   command: "torchrun --nproc_per_node=1 scripts/training/distillation/self_distill.py competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml --seed=1001 --output_dir=/tmp/diag-opsd-12dom-rehearse-s1001 --report_to=none"  # the training command you ran. Its seed goes in result.seed.
-  dataset: "https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-diag-opsd"  # where your FULL training dataset is, on HuggingFace
-  dataset_code: "competition_ft/data_gen/build_rehearsal_mix.py"  # path of the code that generated it
-  generated_with: ["Modal: mistralai/Ministral-3-8B-Instruct-2512-BF16"]  # models that generated the data, each as "<service>: <model>"
+  dataset: "https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-finance-stages"  # where your FULL training dataset is, on HuggingFace
+  dataset_code: "competition_ft/data_gen/stage_rows.py"  # path of the code that generated it
+  generated_with: ["GPU cluster: mistralai/Ministral-3-8B-Instruct-2512-BF16 and the stage-1 and stage-2 adapters trained on it", "Modal: mistralai/Ministral-3-8B-Instruct-2512-BF16"]  # models that generated the data, each as "<service>: <model>"
   eval_command: "python competition_ft/eval_dualdb.py --model <served model name>"  # ONE command that scores a model. We run it on the base model and on yours, 3 seeds.
   eval_data: "https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-diag-opsd"  # where your eval data is. Scores for the base model and yours go in result.baseline/.value
   post: ""              # FOR YOUR FINAL SUBMISSION: address of your post on X (https://x.com/<you>/status/<number>)
@@ -203,28 +240,33 @@ final_review: false
 trajectories: []
 builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
   - "On-policy self-distillation, https://arxiv.org/abs/2601.18734, run with Halo's self_distill.py. I add the hints built from the model's own failed queries."
-  - "SQaLe-2, https://huggingface.co/datasets/trl-lab/SQaLe-2-text-to-SQL-Queries and -Schemas (MIT): prompts of the rehearsal rows."
-  - "EAGLE-3 draft head, https://huggingface.co/flaitenberger/economize-eagle3-Ministral-3-8B-Instruct-2512 (Apache-2.0), unchanged except its format, in the optional faster serve line."
+  - "The uncertainty estimator of https://arxiv.org/abs/2603.29466 and https://arxiv.org/abs/2605.07776: it picks the finance questions and sets the row scales. Scaling each LoRA row's step by it is mine."
+  - "The confidence gate of CARE-OPD, https://arxiv.org/abs/2611.34756, unchanged."
+  - "Option splicing and return-weighted training on the option's tokens, from SPLICE, https://arxiv.org/abs/2611.34777. The cut at the first name SQLite rejects is mine."
+  - "A fresh optimizer at each stage, from Olmicro, https://allenai.org/papers/olmicro."
+  - "SQaLe-2, https://huggingface.co/datasets/trl-lab/SQaLe-2-text-to-SQL-Queries and -Schemas (MIT): prompts and schemas of stage 2 and of the SQL rehearsal."
+  - "TAT-QA, https://github.com/NExTplusplus/TAT-QA (CC BY 4.0): train questions of stage 3, test questions to score. FinQA, https://github.com/czyssrs/FinQA (MIT): test questions to score only."
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["competition_ft/artifacts/sql_finance"]  # paths with logs, traces or profiles
 agents:             # coding agents used: - {name: "Claude Code", model: "..."}
   - {name: "Claude Code", model: "claude-opus-5-5"}
   - {name: "Antigravity", model: "Gemini Neon"}
   - {name: "Codex", model: "Astra 6.2"}
-notes: ""           # free form: anything else the judges should know
+notes: "run.command retrains the adapter in three stages: 51 minutes on one B200. Its stage-1 config and scripts live in competition_ft/, so it does not run at base_commit. The clean-clone run (a GPU cluster job) read the stage files from a local copy, the script's third argument, because the dataset repo was still private; they are the files of the dataset repo, byte for byte. The math baselines come from a GPU cluster job with the same items and harness; every other baseline was measured in the same job as its adapter."  # free form: anything else the judges should know
 limitations: >-     # free form: where it does not help, what it costs, what you did not test
-  The 22 domains are synthetic and written by one team. Questions in a domain come from 13 templates, so the held-out score measures new schemas and data, not new kinds of question.
-  Results vary by training seed: held-out 72.64 / 75.85 / 76.81 for seeds 1001-1003.
-  On fresh_v1 the fine-tuned model gets about half as many moderate questions right as the base model, though its total is higher (seed 1001: 62.82 vs 52.25).
-  No model runs a probe query: each question's system message asks for one final query. With the old prompt form the base model sometimes did.
-  The base model's score depends on the prompt form: with the old form it scored 67.63 on fresh_v1 and 58.34 on fresh_v2, now 52.25 and 67.31.
-  BFCL_v3 is 3 items lower than the base model for seed 1001 (224 vs 227). IFBench and AIME25 are lower in the greedy check, but not significantly.
-  BIRD scores are low for every model, because the 2026-10-26 revision of BIRD Mini-Dev is harder. Compare them only within this harness.
-  One general SQL training row shares the table name `recipes` with a held-out domain. Nothing else overlaps (decontamination report in the dataset).
+  The finance stage costs SQL: against the stage-2 model it trains from, held-out is about 6.9 points lower (mean of 3 training seeds, same jobs).
+  It costs general knowledge: MMLU-Pro is 60.33 against 65.12 for the base model (seed 1001, same job), with the losses in law, biology, economics and computer science. The stage-1 and stage-2 models lose 1.45 in another job, so most of the loss comes with the finance stage.
+  On fresh_v5 (208 harder questions) the adapter is below the base model: 43.42 against 48.88. My earlier SQL-only adapter is below it too (45.68). On fresh_v2, seed 1001 is 65.38 against 67.63.
+  Results vary by training seed: held-out 80.02 / 75.21 / 81.19 and fresh_v4 82.85 / 70.19 / 63.78 for seeds 1001-1003.
+  A retrain gives a different adapter: GPU kernels are not deterministic, so a retrain of seed 1001 from a clean clone follows the published run's first step and then drifts. In one job against the published adapter it scores 78.20 against 79.17 on held-out, but 67.07 against 70.80 on MATH-500, which is below the base model (70.27).
+  GSM8K is 1.85 points below the base model. FinQA, never trained on, barely moves for seed 1001 (71.96 against 71.64).
+  The SQL domains are synthetic and written by one team. Questions in a domain come from 13 templates, so the held-out score measures new schemas and data, not new kinds of question.
+  6 of the 1,663 TAT-QA test questions share more than half of their table and text with a training question (TAT-QA's own split). No test question shares a document with training.
+  Not measured on this adapter: BFCL, LiveCodeBench, GPQA Diamond and AIME.
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
