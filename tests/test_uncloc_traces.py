@@ -175,7 +175,7 @@ class SqlEpisodeTest(unittest.TestCase):
         chat, calls = scripted_chat([RIGHT])
         self.domain.run_episode(self.row, 7, chat)
         self.assertEqual(calls[0][0], eval_vllm._build_initial_messages(self.row["item"], SYSTEM_PROMPT_INTERACTIVE))
-        self.assertEqual(calls[0][0][0]["content"], SYSTEM_PROMPT_INTERACTIVE)
+        self.assertEqual(calls[0][0][0]["content"], self.row["item"]["prompt"][0]["content"])
 
     def test_an_answer_right_on_the_primary_database_only_scores_zero(self):
         chat, _ = scripted_chat([PRIMARY_ONLY])
