@@ -37,24 +37,3 @@ def rank_matrices(matrices: list[dict[str, Any]]) -> list[str]:
     skipped = {matrix["name"] for matrix in by_sensitivity[: len(lora) // 4]}
     kept = [matrix for matrix in lora if matrix["name"] not in skipped]
     return [m["name"] for m in sorted(kept, key=lambda m: (-m["uncertainty_share"] * m["agreement"], m["name"]))]
-
-
-def _uncertainty(matrix: dict[str, Any]) -> float:
-    """The matrix's part of the epistemic uncertainty on the wrong-branch tokens: the mean squared gradient of
-    p(sampled token) there."""
-    return matrix["mean_squared_gradient"]["wrong_branch"]
-
-
-def uncertain_matrices(matrices: list[dict[str, Any]]) -> list[str]:
-    """Names of the LoRA-able matrices, the most uncertain first."""
-    lora = [matrix for matrix in matrices if matrix["kind"] is not None]
-    return [m["name"] for m in sorted(lora, key=lambda m: (-_uncertainty(m), m["name"]))]
-
-
-def uncertain_layers(matrices: list[dict[str, Any]]) -> list[int]:
-    """The layers, the most uncertain first: by the uncertainty summed over a layer's LoRA-able matrices."""
-    totals: dict[int, float] = {}
-    for matrix in matrices:
-        if matrix["kind"] is not None:
-            totals[matrix["layer"]] = totals.get(matrix["layer"], 0.0) + _uncertainty(matrix)
-    return sorted(totals, key=lambda layer: (-totals[layer], layer))

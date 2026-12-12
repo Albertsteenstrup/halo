@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 # The public dataset that holds the files a `--data-dir` would hold, under the same names.
 HF_DATASET = "AlbertSteenstrup/dualdb-sql-diag-opsd"
 LOG_FORMAT = "%(asctime)s %(message)s"
+# A row file (the rows.npz of localize.py, or the output of answer_uncertainty.py in row mode) holds the mean squared
+# gradient on each output row of a matrix under the key `<matrix>/<ROW_SCORE>`.
+ROW_SCORE = "wrong_branch_squared_gradient"
 
 
 def data_file(name: str, data_dir: Path | None) -> Path:

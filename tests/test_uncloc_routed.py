@@ -1,8 +1,7 @@
-"""CPU tests for experiments 052 to 055: the token uncertainty, the token weights and their place in the loss terms,
-the row scales, that a folded adapter gives the same update as the scaled one that trained and starts a next stage
-there, and the loss of a row that holds the model's own failed answer."""
+"""CPU tests for experiments 052 to 063: the confidence gate and the opening tags in the loss terms, the parts
+argument, the row scales, and that a folded adapter gives the same update as the scaled one that trained and starts a
+next stage there."""
 
-import dataclasses
 import tempfile
 import types
 import unittest
@@ -14,87 +13,11 @@ from peft import LoraConfig, get_peft_model
 from safetensors.torch import load_file, save_file
 
 from competition_ft.uncloc import routed
-from competition_ft.uncloc.rows import ROW_SCORE
+from competition_ft.uncloc.artifacts import ROW_SCORE
 from tests.test_uncloc_token_stats import tiny_model
 
 V1 = "model.language_model.layers.1.self_attn.v_proj"
 Q0 = "model.language_model.layers.0.self_attn.q_proj"
-
-
-class UncertaintyTest(unittest.TestCase):
-    def test_it_is_the_squared_gradient_of_the_top_probability_over_the_output_matrix(self):
-        torch.manual_seed(0)
-        matrix = torch.randn(7, 5, requires_grad=True)
-        hidden = torch.randn(3, 5)
-        expected = []
-        for row in hidden:
-            probability = (matrix @ row).softmax(-1).max()
-            (gradient,) = torch.autograd.grad(probability, matrix)
-            expected.append(gradient.square().sum())
-        found = routed.last_layer_epistemic((hidden @ matrix.T).detach(), hidden)
-        torch.testing.assert_close(found, torch.stack(expected), rtol=1e-4, atol=1e-7)
-
-    def test_a_certain_state_has_none(self):
-        logits = torch.tensor([[60.0, 0.0, 0.0]])
-        self.assertLess(float(routed.last_layer_epistemic(logits, torch.ones(1, 4))), 1e-12)
-
-
-class TokenWeightsTest(unittest.TestCase):
-    def setUp(self):
-        self.hidden = torch.ones(2, 4)
-        self.logits = torch.tensor([[0.0, 0.0, -30.0], [30.0, 0.0, 0.0]])  # undecided, then certain
-
-    def test_the_undecided_token_takes_the_weight(self):
-        weights = routed.TokenWeights(1.0)(self.logits, self.hidden)
-        self.assertAlmostEqual(float(weights.mean()), 1.0, places=5)
-        self.assertAlmostEqual(float(weights[0]), 2.0, places=4)
-        self.assertLess(float(weights[1]), 1e-6)
-
-    def test_the_share_keeps_the_rest_of_every_weight_at_one(self):
-        weights = routed.TokenWeights(0.5)(self.logits, self.hidden)
-        self.assertAlmostEqual(float(weights[0]), 1.5, places=4)
-        self.assertAlmostEqual(float(weights[1]), 0.5, places=4)
-
-    def test_the_mean_runs_over_every_token_seen_so_far(self):
-        weights = routed.TokenWeights(1.0)
-        weights(self.logits[:1], self.hidden[:1])
-        later = weights(self.logits, self.hidden)
-        # 3 tokens seen, 2 of them the undecided one: its weight is 3 / 2.
-        self.assertAlmostEqual(float(later[0]), 1.5, places=4)
-
-    def test_a_share_outside_the_range_is_refused(self):
-        for share in (0.0, 1.5):
-            with self.assertRaises(ValueError):
-                routed.TokenWeights(share)
-
-
-class LossTermsTest(unittest.TestCase):
-    def install(self, beta: float, chunked: bool = True):
-        module = types.SimpleNamespace(projected_distillation_terms=lambda logits, rows, *a, **k: torch.ones(2, 3))
-        trainer = types.SimpleNamespace(
-            use_chunked_distillation_loss=chunked, sdpg=types.SimpleNamespace(sdpg_beta_base=beta)
-        )
-        routed.install_token_weights(module, trainer, 1.0)
-        return module
-
-    def terms(self, module):
-        # The first row is undecided between two tokens, the second is certain.
-        rows = [torch.tensor([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])]
-        matrix = torch.tensor([[0.0, 0.0, 30.0], [0.0, 0.0, 0.0], [-30.0, 0.0, 0.0]])
-        return module.projected_distillation_terms(lambda hidden: hidden @ matrix.T, rows, (), None, 1.0)
-
-    def test_the_cross_entropy_and_the_hint_term_are_weighted_and_the_anchor_is_not(self):
-        terms = self.terms(self.install(beta=1.0))
-        torch.testing.assert_close(terms[0], torch.tensor([2.0, 2.0, 1.0]), atol=1e-4, rtol=0)
-        torch.testing.assert_close(terms[1], torch.tensor([0.0, 0.0, 1.0]), atol=1e-4, rtol=0)
-
-    def test_with_the_hint_term_off_only_the_cross_entropy_is_weighted(self):
-        terms = self.terms(self.install(beta=0.0))
-        torch.testing.assert_close(terms[0], torch.tensor([2.0, 1.0, 1.0]), atol=1e-4, rtol=0)
-
-    def test_the_full_logits_loss_is_refused(self):
-        with self.assertRaises(ValueError):
-            self.install(beta=1.0, chunked=False)
 
 
 class ConfidenceGateTest(unittest.TestCase):
@@ -135,98 +58,21 @@ class ConfidenceGateTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 routed.ConfidenceGate(drop)
 
-
-class StackedLossPartsTest(unittest.TestCase):
-    """The response weight by length, the parts argument, and the parts together."""
-
-    SPLIT = torch.tensor([[0.5, 0.5, 0.0], [1.0, 0.0, 0.0]]).clamp_min(1e-30).log()
-
-    @staticmethod
-    def trainer(beta: float = 1.0, anchor: float = 0.05, batch: int = 1):
-        return types.SimpleNamespace(
-            use_chunked_distillation_loss=True,
-            sdpg=types.SimpleNamespace(sdpg_beta_base=beta),
-            reference_kl_coef=anchor,
-            args=types.SimpleNamespace(per_device_train_batch_size=batch),
+    def test_the_full_logits_loss_is_refused(self):
+        trainer = types.SimpleNamespace(
+            use_chunked_distillation_loss=False, sdpg=types.SimpleNamespace(sdpg_beta_base=1.0)
         )
-
-    @staticmethod
-    def module():
-        return types.SimpleNamespace(
-            projected_distillation_terms=lambda logits, rows, *a, **k: torch.ones(len(rows[0]), 3)
-        )
-
-    def targets(self):
-        """A hint teacher and a reference that are both split on the first token and certain on the second."""
-        rows = [torch.zeros(2, 3)]
-        return rows, [types.SimpleNamespace(project=lambda hidden: self.SPLIT, rows=rows) for _ in range(2)]
-
-    def test_a_response_counts_by_the_root_of_its_length_over_the_mean_root(self):
-        weight = routed.LengthWeight(0.5)
-        self.assertAlmostEqual(weight(4), 1.0)
-        self.assertAlmostEqual(weight(16), 4.0 / 3.0)
-        module = self.module()
-        routed.install_length_weight(module, self.trainer(), 0.5)
-        rows, targets = self.targets()
-        first = module.projected_distillation_terms(None, rows, targets, None, 1.0)
-        torch.testing.assert_close(first, torch.ones(2, 3))
-        eight = module.projected_distillation_terms(None, [torch.zeros(8, 3)], targets, None, 1.0)
-        root = 8**0.5
-        torch.testing.assert_close(eight, torch.full((8, 3), root / ((2**0.5 + root) / 2)), atol=1e-5, rtol=0)
-
-    def test_the_parts_stack(self):
-        module = self.module()
-        trainer = self.trainer()
-        gate = routed.install_confidence_gate(module, trainer, 0.6)
-        routed.install_length_weight(module, trainer, 0.5)
-        rows, targets = self.targets()
-        first = module.projected_distillation_terms(None, rows, targets, None, 1.0)
-        torch.testing.assert_close(first, torch.ones(2, 3))
-        sure = [types.SimpleNamespace(project=lambda hidden: self.SPLIT[1:].expand(8, 3), rows=[torch.zeros(8, 3)])]
-        module.projected_distillation_terms(None, [torch.zeros(8, 3)], sure * 2, None, 1.0)
-        third = module.projected_distillation_terms(None, rows, targets, None, 1.0)
-        weight = 2**0.5 / ((2 * 2**0.5 + 8**0.5) / 3)
-        torch.testing.assert_close(third, torch.tensor([[0.0, 0.0, weight]] * 2), atol=1e-5, rtol=0)
-        self.assertEqual((gate.rows, gate.dropped), (3, 1))
-
-    def test_a_part_without_its_term_or_with_a_larger_batch_is_refused(self):
         with self.assertRaises(ValueError):
-            routed.install_length_weight(self.module(), self.trainer(batch=2), 0.5)
-        for alpha in (0.0, 1.5):
-            with self.assertRaises(ValueError):
-                routed.LengthWeight(alpha)
-        for trainer in (self.trainer(beta=0.0), self.trainer(batch=2)):
-            with self.assertRaises(ValueError):
-                routed.install_own_rollouts(self.module(), trainer, None, 0.1)
-        with self.assertRaises(ValueError):
-            routed.install_own_rollouts(self.module(), self.trainer(), None, 0.0)
+            routed.install_confidence_gate(types.SimpleNamespace(projected_distillation_terms=None), trainer, 0.1)
 
+
+class LossPartsTest(unittest.TestCase):
     def test_the_parts_argument(self):
-        self.assertEqual(routed.loss_parts("0"), {})
-        self.assertEqual(routed.loss_parts("0.5"), {"tokens": 0.5})
         self.assertEqual(routed.loss_parts("drop:0.1"), {"drop": 0.1})
-        self.assertEqual(routed.loss_parts("drop:0.1,length:0.5,own:0.1"), {"drop": 0.1, "length": 0.5, "own": 0.1})
-        for text in ("own:0.1,own:0.2", "0.5,0.2", "focal:2", "anchor", "wsd:0.1"):
+        self.assertEqual(routed.loss_parts("drop:0.1,opening,lit"), {"drop": 0.1, "opening": 1.0, "lit": 1.0})
+        for text in ("drop:0.1,drop:0.2", "0", "0.5", "focal:2", "anchor", "wsd:0.1", "tokens:0.5", "length:0.5"):
             with self.assertRaises(ValueError):
                 routed.loss_parts(text)
-
-
-@dataclasses.dataclass(frozen=True)
-class Target:
-    loss_fn: object
-    project: object
-    rows: list
-    width: int | None = None
-    gates: bool = False
-
-
-class Pieces:
-    """A tokenizer of seven tokens: two answer tokens, the four pieces of a mark, and the end token."""
-
-    PIECES = ("a", "b", "\u27e6own", "-rollout ", "0.25", "00\u27e7", "")
-
-    def decode(self, ids, skip_special_tokens=True):
-        return "".join(self.PIECES[token] for token in ids)
 
 
 class Words:
@@ -268,136 +114,6 @@ class OpeningTagsTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.install(chunked, batch)
         self.assertEqual(routed.loss_parts("drop:0.1,opening"), {"drop": 0.1, "opening": 1.0})
-
-
-class OwnRolloutsTest(unittest.TestCase):
-    """Experiment 055: a row that holds the model's own failed answer."""
-
-    MARKED = torch.tensor([0, 1, 0, 2, 3, 4, 5, 6])
-    BETA = 0.1
-
-    def setUp(self):
-        torch.manual_seed(0)
-        self.head = torch.nn.Parameter(torch.randn(7, 4))
-        self.hidden = torch.randn(8, 4)
-        self.reference = torch.randn(8, 7)
-        self.seen = []
-
-    def logits(self, hidden):
-        return hidden @ self.head.T
-
-    def plain_terms(self, student_logits, student_rows, targets, hard_labels, *args, **kwargs):
-        self.seen.append((len(hard_labels), [len(rows) for target in targets for rows in target.rows]))
-        logp = student_logits(*student_rows).log_softmax(-1)
-        cross_entropy = -logp.gather(-1, hard_labels[:, None])[:, 0]
-        return torch.stack([cross_entropy, *(torch.ones_like(cross_entropy) for _ in targets)], dim=-1)
-
-    def install(self, with_length: bool = False):
-        module = types.SimpleNamespace(projected_distillation_terms=self.plain_terms)
-        trainer = StackedLossPartsTest.trainer()
-        own = routed.install_own_rollouts(module, trainer, Pieces(), self.BETA)
-        if with_length:
-            routed.install_length_weight(module, trainer, 0.5)
-        routed.install_own_rollout_marks(module, own)
-        return module, own
-
-    def targets(self, rows: int = 8):
-        teacher = Target(None, lambda hidden: torch.zeros(len(hidden), 7), [self.hidden[:rows]])
-        reference = Target(None, lambda rows_: rows_, [self.reference[:rows]])
-        return [teacher, reference]
-
-    def first_visit(self):
-        """(log-probability, uncertainty share) of the three answer tokens, from the formula of the paper."""
-        labels = self.MARKED[:3]
-        p = (self.hidden[:3] @ self.head.T).softmax(-1)
-        p_y = p[torch.arange(3), labels]
-        uncertainty = p_y**2 * (1 - 2 * p_y + (p**2).sum(-1)) * (self.hidden[:3] ** 2).sum(-1)
-        return p_y.log().detach(), (uncertainty / uncertainty.mean()).detach()
-
-    def expected(self, support: float, before: torch.Tensor, share: torch.Tensor) -> torch.Tensor:
-        """The loss of the three answer tokens for the head as it is now."""
-        now = (self.hidden[:3] @ self.head.T).log_softmax(-1)[torch.arange(3), self.MARKED[:3]]
-        ratio = (share * (now - before)).sum()
-        return support * (2 / self.BETA) * torch.log1p(torch.exp(self.BETA * ratio)) / 3
-
-    def test_the_mark_gives_its_length_and_the_support(self):
-        own = routed.OwnRollouts(Pieces(), self.BETA)
-        self.assertEqual(own.find(self.MARKED), (5, 0.25))
-        self.assertIsNone(own.find(torch.tensor([0, 1, 0, 1, 6])))
-        self.assertIsNone(own.find(torch.tensor([2, 3, 4, 5, 0, 6])))
-        self.assertEqual(routed.own_rollout_mark(0.25), "".join(Pieces.PIECES[2:6]))
-
-    def test_a_row_without_a_mark_keeps_its_terms(self):
-        module, own = self.install()
-        labels = torch.tensor([0, 1, 0, 1, 6])
-        terms = module.projected_distillation_terms(self.logits, [self.hidden[:5]], self.targets(5), labels, 1.0)
-        torch.testing.assert_close(
-            terms, self.plain_terms(self.logits, [self.hidden[:5]], self.targets(5), labels, 1.0)
-        )
-        self.assertEqual(own.rows, 0)
-
-    def test_the_mark_is_cut_off_before_the_other_parts_see_the_row(self):
-        module, own = self.install()
-        terms = module.projected_distillation_terms(self.logits, [self.hidden], self.targets(), self.MARKED, 1.0)
-        self.assertEqual(self.seen, [(3, [3, 3])])
-        self.assertEqual(terms.shape, (8, 3))
-        torch.testing.assert_close(terms[3:], torch.zeros(5, 3))
-        torch.testing.assert_close(terms[:3, 1:], torch.full((3, 2), 8 / 3))
-        self.assertIsNone(own.support)
-
-    def test_the_first_visit_pulls_with_one_and_a_later_visit_by_the_change_since(self):
-        module, own = self.install()
-        before, share = self.first_visit()
-        terms = module.projected_distillation_terms(self.logits, [self.hidden], self.targets(), self.MARKED, 1.0)
-        first = 0.25 * (2 / self.BETA) * torch.log(torch.tensor(2.0)) / 3
-        torch.testing.assert_close(terms[:, 0].mean(), first, atol=1e-5, rtol=1e-5)
-        torch.testing.assert_close(terms[:, 0].mean(), self.expected(0.25, before, share), atol=1e-5, rtol=1e-5)
-        with torch.no_grad():
-            self.head[0] -= 2.0 * self.hidden[0] / self.hidden[0].square().sum()
-        terms = module.projected_distillation_terms(self.logits, [self.hidden], self.targets(), self.MARKED, 1.0)
-        later = self.expected(0.25, before, share)
-        self.assertLess(float(later.detach()), float(first))
-        torch.testing.assert_close(terms[:, 0].mean(), later, atol=1e-5, rtol=1e-5)
-        self.assertEqual((own.rows, own.suppressed, own.later, len(own.first)), (2, 2, 1, 1))
-        self.assertLess(own.later_pull, 1.0)
-
-    def test_the_length_weight_acts_on_the_answer_without_its_mark(self):
-        module, _ = self.install(with_length=True)
-        before, share = self.first_visit()
-        module.projected_distillation_terms(self.logits, [self.hidden[:5]], self.targets(5), self.MARKED[:5], 1.0)
-        terms = module.projected_distillation_terms(self.logits, [self.hidden], self.targets(), self.MARKED, 1.0)
-        weight = 3**0.5 / ((5**0.5 + 3**0.5) / 2)
-        torch.testing.assert_close(
-            terms[:, 0].mean(), weight * self.expected(0.25, before, share), atol=1e-5, rtol=1e-5
-        )
-
-    def test_the_loss_lowers_the_answer_and_leaves_a_sure_token_alone(self):
-        module, _ = self.install()
-        with torch.no_grad():
-            self.head[0] += 40.0 * self.hidden[2] / self.hidden[2].square().sum()
-        terms = module.projected_distillation_terms(self.logits, [self.hidden], self.targets(), self.MARKED, 1.0)
-        hidden = self.hidden.clone().requires_grad_(True)
-        terms = module.projected_distillation_terms(self.logits, [hidden], self.targets(), self.MARKED, 1.0)
-        terms[:, 0].mean().backward()
-        with torch.no_grad():
-            before = (self.hidden @ self.head.T).log_softmax(-1)
-            after = ((self.hidden - 0.05 * hidden.grad) @ self.head.T).log_softmax(-1)
-        change = (after - before)[torch.arange(3), self.MARKED[:3]]
-        self.assertLess(float(change[0]), 0.0)
-        self.assertLess(float(change[1]), 0.0)
-        self.assertLess(float(hidden.grad[2].abs().max()), 1e-6 * float(hidden.grad[:2].abs().max()))
-        torch.testing.assert_close(hidden.grad[3:], torch.zeros(5, 4))
-
-    def test_a_question_the_model_never_solved_gives_no_suppression(self):
-        module, own = self.install()
-        labels = self.MARKED.clone()
-        own.tokenizer = types.SimpleNamespace(
-            decode=lambda ids, skip_special_tokens=True: Pieces().decode(ids).replace("0.2500", "0.0000")
-        )
-        terms = module.projected_distillation_terms(self.logits, [self.hidden], self.targets(), labels, 1.0)
-        torch.testing.assert_close(terms[:, 0], torch.zeros(8))
-        torch.testing.assert_close(terms[:3, 1:], torch.full((3, 2), 8 / 3))
-        self.assertEqual((own.rows, own.suppressed), (1, 0))
 
 
 class RowScalesTest(unittest.TestCase):

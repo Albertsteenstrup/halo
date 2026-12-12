@@ -1,18 +1,14 @@
-"""Experiment 052: epistemic uncertainty decides which tokens train and how far each weight row moves.
+"""Experiment 052: epistemic uncertainty decides how far each weight row moves.
 
-Tokens: a response token's cross-entropy and hint-teacher terms are weighted by the last-layer epistemic uncertainty of
-the model's own most likely token at that state. Rows: each output row of a LoRA update is scaled by the root of the
-row's measured epistemic uncertainty per weight; the scale is folded into the saved adapter, which stays a plain LoRA.
-Experiment 053 adds the scale per matrix or within a matrix only, and a gate that drops the responses on which the
-hint teacher is least confident. Experiment 055 adds a response weight by length, a second stage that starts from a
-trained adapter, and rows that hold the model's own failed answer: the hint teacher is followed along it and the
-answer is made less likely than it was, most at the tokens where the model was uncertain. Experiment 060 adds rows
-that end in an option spliced into the model's own failed answer: only the option's tokens train. Experiment 063
-adds responses that open with the answer tag: the answer trains, the choice to skip the steps does not.
+Each output row of a LoRA update is scaled by the root of the row's measured epistemic uncertainty per weight; the
+scale is folded into the saved adapter, which stays a plain LoRA. Experiment 053 adds the scale per matrix or within a
+matrix only, and a gate that drops the responses on which the hint teacher is least confident. Experiment 055 adds a
+second stage that starts from a trained adapter. Experiment 060 adds rows that end in an option spliced into the
+model's own failed answer: only the option's tokens train. Experiment 063 adds responses that open with the answer
+tag: the answer trains, the choice to skip the steps does not.
 """
 
 import dataclasses
-import logging
 import re
 from collections import deque
 from collections.abc import Callable, Mapping
@@ -22,16 +18,10 @@ import numpy as np
 import torch
 from safetensors.torch import load_file, save_file
 
-from competition_ft.uncloc.rows import ROW_SCORE
-from competition_ft.uncloc.token_stats import cheap_epistemic
-
-logger = logging.getLogger(__name__)
+from competition_ft.uncloc.artifacts import ROW_SCORE
 
 FOLDED_MARK = "row_scales_folded"
-_LOG_EVERY_ROWS = 400
-LOSS_PARTS = ("tokens", "drop", "length", "own", "splice", "opening", "lit")
-OWN_ROLLOUT_MARK = "\u27e6own-rollout "
-_OWN_ROLLOUT_TAIL = re.compile(re.escape(OWN_ROLLOUT_MARK) + r"([0-9.]+)\u27e7\s*$")
+LOSS_PARTS = ("drop", "splice", "opening", "lit")
 _MARK_TOKENS_AT_MOST = 48
 OPTION_MARK = "\u27e6option "
 ANSWER_TAG = "<answer>"
@@ -41,47 +31,6 @@ _OPTION_TAIL = re.compile(re.escape(OPTION_MARK) + r"(\d+) ([0-9.]+)\u27e7\s*$")
 def matrix_key(name: str) -> str:
     """The part of a module or tensor name that names its matrix: after `language_model`, before any `.lora_`."""
     return name.split("language_model", 1)[-1].split(".lora_", 1)[0]
-
-
-@torch.no_grad()
-def last_layer_epistemic(logits: torch.Tensor, hidden: torch.Tensor) -> torch.Tensor:
-    """`[N]` squared gradient norm of p(most likely token) with respect to the output matrix W of `logits = W hidden`:
-    the output-matrix part of U_E for the token greedy decoding takes at each state."""
-    logp = logits.float().log_softmax(-1)
-    return cheap_epistemic(logp, hidden.float(), logp.argmax(-1))
-
-
-class TokenWeights:
-    """Weight of each supervised token: `share` of it is the token's uncertainty over the mean uncertainty of every
-    supervised token seen so far, the rest is 1. A model that is certain everywhere gets weights of `1 - share`."""
-
-    def __init__(self, share: float):
-        if not 0.0 < share <= 1.0:
-            raise ValueError(f"the uncertainty share of a token weight is in (0, 1], got {share}")
-        self.share = share
-        self.total = 0.0
-        self.tokens = 0
-        self.rows = 0
-
-    @torch.no_grad()
-    def __call__(self, logits: torch.Tensor, hidden: torch.Tensor) -> torch.Tensor:
-        uncertainty = last_layer_epistemic(logits, hidden)
-        self.total += float(uncertainty.sum())
-        self.tokens += uncertainty.numel()
-        self.rows += 1
-        mean = self.total / max(self.tokens, 1)
-        relative = uncertainty / mean if mean > 0 else torch.zeros_like(uncertainty)
-        if self.rows % _LOG_EVERY_ROWS == 1 and uncertainty.numel():
-            logger.info(
-                "[routed] row %d: %d tokens, mean uncertainty so far %.4g, this row's relative mean %.3f, "
-                "largest token weight %.1f",
-                self.rows,
-                uncertainty.numel(),
-                mean,
-                float(relative.mean()),
-                float(relative.max()),
-            )
-        return (1.0 - self.share) + self.share * relative
 
 
 class ConfidenceGate:
@@ -107,125 +56,6 @@ class ConfidenceGate:
         return keeps
 
 
-class RunningShare:
-    """A value over the mean of every value seen so far in the run, this call's values included."""
-
-    def __init__(self):
-        self.total = 0.0
-        self.count = 0
-
-    @torch.no_grad()
-    def __call__(self, values: torch.Tensor) -> torch.Tensor:
-        self.total += float(values.sum())
-        self.count += values.numel()
-        mean = self.total / max(self.count, 1)
-        return values / mean if mean > 0 else torch.zeros_like(values)
-
-    @property
-    def mean(self) -> float:
-        return self.total / max(self.count, 1)
-
-
-class LengthWeight:
-    """Weight of a response in the loss: its number of supervised tokens to the power `alpha`, over the mean of that
-    power over the responses seen so far (square-root length reweighting at `alpha = 0.5`, arXiv:2611.40926; the
-    run's mean stands in for the batch sum, since a batch holds one response)."""
-
-    def __init__(self, alpha: float):
-        if not 0.0 < alpha <= 1.0:
-            raise ValueError(f"the length power of a response weight is in (0, 1], got {alpha}")
-        self.alpha = alpha
-        self.share = RunningShare()
-
-    @torch.no_grad()
-    def __call__(self, tokens: int) -> float:
-        return float(self.share(torch.tensor([float(tokens) ** self.alpha])))
-
-
-def own_rollout_mark(support: float) -> str:
-    """The text that ends the answer of a row that holds the model's own failed answer. `support` is the share of
-    the sampled answers to that question that passed."""
-    return f"{OWN_ROLLOUT_MARK}{support:.4f}\u27e7"
-
-
-class OwnRollouts:
-    """The cross-entropy of a row whose answer is the model's own failed answer, replaced by a loss that makes the
-    answer less likely (NOPO, arXiv:2611.17287, Eq. 3, 10 and 11).
-
-    The loss is `support * (2 / beta) log(1 + exp(beta D))`. D is the log-probability of the answer now minus the
-    same when the row was first seen: the stage starts from the model that wrote the answer, as the source's
-    training starts from its reference model. So the pull is 1 at first and fades once the answer is less likely
-    than it was. `support`, read from the row's mark, is the share of the sampled answers to the question that
-    passed, so a question the model never solved gives no such loss. The loss is divided by the number of answer
-    tokens, because the trainer's other terms are token means.
-
-    Each token's part of D is weighted by its epistemic uncertainty over the mean of the answer: the squared
-    gradient of the probability of the token over the output matrix (arXiv:2603.29466), measured when the row was
-    first seen. A token the model was sure of gets no weight, so the loss acts where the answer could have gone
-    another way."""
-
-    def __init__(self, tokenizer, beta: float):
-        if not beta > 0.0:
-            raise ValueError(f"the inverse temperature of the suppression loss is above 0, got {beta}")
-        self.tokenizer = tokenizer
-        self.beta = beta
-        self.support: float | None = None
-        self.first: dict[bytes, tuple[torch.Tensor, torch.Tensor]] = {}
-        self.rows = 0
-        self.suppressed = 0
-        self.later = 0
-        self.later_ratio = 0.0
-        self.later_pull = 0.0
-
-    def find(self, labels: torch.Tensor) -> tuple[int, float] | None:
-        """(number of trailing labels the mark takes, support), or None for a row without a mark."""
-        ids = [int(token) for token in labels[-_MARK_TOKENS_AT_MOST:] if int(token) >= 0]
-        found = _OWN_ROLLOUT_TAIL.search(self.tokenizer.decode(ids, skip_special_tokens=True))
-        if found is None:
-            return None
-        for taken in range(1, len(ids) + 1):
-            if OWN_ROLLOUT_MARK in self.tokenizer.decode(ids[-taken:], skip_special_tokens=True):
-                return taken, float(found.group(1))
-        raise ValueError("an own-rollout mark ends the answer but its start is not in the last tokens")
-
-    def suppress(self, terms: torch.Tensor, logits, rows, labels: torch.Tensor) -> torch.Tensor:
-        """`terms` with the cross-entropy column replaced; the row's mark is already cut off."""
-        self.rows += 1
-        changed = terms.clone()
-        changed[:, 0] = 0.0
-        if self.support == 0.0:
-            return changed
-        log_prob = -terms[:, 0].float()
-        key = labels.detach().cpu().numpy().tobytes()
-        if key not in self.first:
-            with torch.no_grad():
-                logp = logits(*rows).float().log_softmax(-1)
-                uncertainty = cheap_epistemic(logp, rows[0].float(), labels)
-                mean = uncertainty.mean()
-                share = uncertainty / mean if float(mean) > 0 else torch.ones_like(uncertainty)
-            self.first[key] = (log_prob.detach().cpu(), share.cpu())
-        else:
-            self.later += 1
-        before, share = (value.to(log_prob.device) for value in self.first[key])
-        ratio = (share * (log_prob - before)).sum()
-        loss = (2.0 / self.beta) * torch.nn.functional.softplus(self.beta * ratio)
-        changed[:, 0] = (self.support * loss / len(labels)).to(terms.dtype)
-        self.suppressed += 1
-        if key in self.first and float(ratio.detach()) != 0.0:
-            self.later_ratio += float(ratio.detach())
-            self.later_pull += 2.0 * float(torch.sigmoid(self.beta * ratio.detach()))
-        return changed
-
-
-def install_token_weights(trainer_module, trainer, share: float) -> TokenWeights:
-    """Weight the cross-entropy and, when it is on, the hint-teacher term of every supervised token of the
-    self-distillation trainer; the anchor to the reference model keeps its plain token mean. `trainer_module` is the
-    module that holds the trainer's `projected_distillation_terms`."""
-    weights = TokenWeights(share)
-    _install_term_scale(trainer_module, trainer, lambda logits, rows, _targets: weights(logits(*rows), rows[0]))
-    return weights
-
-
 def install_confidence_gate(trainer_module, trainer, drop: float) -> ConfidenceGate:
     """Take the cross-entropy and the hint-teacher term of a response out of the loss when the gate drops it."""
     if trainer.sdpg.sdpg_beta_base == 0.0:
@@ -237,57 +67,6 @@ def install_confidence_gate(trainer_module, trainer, drop: float) -> ConfidenceG
 
     _install_term_scale(trainer_module, trainer, kept)
     return gate
-
-
-def install_own_rollouts(trainer_module, trainer, tokenizer, beta: float) -> OwnRollouts:
-    """Give rows that hold the model's own failed answer their loss (`OwnRollouts`). Call it before the other loss
-    parts and `install_own_rollout_marks` after them: this one replaces the cross-entropy of such a row, that one
-    cuts the mark off before any part sees the row."""
-    if not trainer.use_chunked_distillation_loss:
-        raise ValueError("own-rollout rows hook the chunked loss: set use_chunked_distillation_loss: true")
-    if trainer.sdpg.sdpg_beta_base == 0.0:
-        raise ValueError("own-rollout rows follow the hint teacher: set sdpg_beta_base above 0")
-    if trainer.args.per_device_train_batch_size != 1:
-        raise ValueError("own-rollout rows are read one response per batch: set per_device_train_batch_size to 1")
-    own = OwnRollouts(tokenizer, beta)
-    plain_terms = trainer_module.projected_distillation_terms
-
-    def own_terms(student_logits, student_rows, targets, hard_labels, *args, **kwargs):
-        terms = plain_terms(student_logits, student_rows, targets, hard_labels, *args, **kwargs)
-        if own.support is None:
-            return terms
-        return own.suppress(terms, student_logits, student_rows, hard_labels)
-
-    trainer_module.projected_distillation_terms = own_terms
-    return own
-
-
-def install_own_rollout_marks(trainer_module, own: OwnRollouts) -> None:
-    """Cut the mark off an own-rollout row before the loss parts installed so far see it. The mark's tokens get a
-    loss of 0, and the other tokens are scaled so that the trainer's token mean is the mean over the answer."""
-    inner_terms = trainer_module.projected_distillation_terms
-
-    def marked_terms(student_logits, student_rows, targets, hard_labels, *args, **kwargs):
-        found = own.find(hard_labels)
-        if found is None:
-            return inner_terms(student_logits, student_rows, targets, hard_labels, *args, **kwargs)
-        taken, support = found
-        kept = len(hard_labels) - taken
-        if kept < 1:
-            raise ValueError("an own-rollout row holds no answer token before its mark")
-        cut = [dataclasses.replace(target, rows=[rows[:kept] for rows in target.rows]) for target in targets]
-        own.support = support
-        try:
-            terms = inner_terms(
-                student_logits, [rows[:kept] for rows in student_rows], cut, hard_labels[:kept], *args, **kwargs
-            )
-        finally:
-            own.support = None
-        whole = terms.new_zeros((len(hard_labels), terms.shape[1]))
-        whole[:kept] = terms * (len(hard_labels) / kept)
-        return whole
-
-    trainer_module.projected_distillation_terms = marked_terms
 
 
 def option_mark(chars: int, weight: float) -> str:
@@ -418,29 +197,14 @@ def install_opening_tags(trainer_module, trainer, tokenizer) -> OpeningTags:
     return tags
 
 
-def install_length_weight(trainer_module, trainer, alpha: float) -> LengthWeight:
-    """Multiply every loss term of a response by its length weight. Needs one response per batch."""
-    if trainer.args.per_device_train_batch_size != 1:
-        raise ValueError("the length weight reads one response per batch: set per_device_train_batch_size to 1")
-    weight = LengthWeight(alpha)
-    _install_term_scale(
-        trainer_module,
-        trainer,
-        lambda _logits, rows, _targets: rows[0].new_full((rows[0].shape[0],), weight(rows[0].shape[0])),
-        "all",
-    )
-    return weight
-
-
-def _install_term_scale(trainer_module, trainer, scale_of, columns: str = "trained") -> None:
-    """Multiply loss terms of each supervised token by `scale_of(student_logits, student_rows, targets)`, a `[N]`
-    tensor. `columns` names the terms: `trained` is the cross-entropy and, when it is on, the hint-teacher term;
-    `all` is every term."""
+def _install_term_scale(trainer_module, trainer, scale_of) -> None:
+    """Multiply the cross-entropy and, when it is on, the hint-teacher term of each supervised token by
+    `scale_of(student_logits, student_rows, targets)`, a `[N]` tensor."""
     if not trainer.use_chunked_distillation_loss:
-        raise ValueError("token weights hook the chunked loss: set use_chunked_distillation_loss: true")
+        raise ValueError("the confidence gate hooks the chunked loss: set use_chunked_distillation_loss: true")
     plain_terms = trainer_module.projected_distillation_terms
     has_teacher = trainer.sdpg.sdpg_beta_base != 0.0
-    chosen = {"trained": slice(0, 1 + has_teacher), "all": slice(None)}[columns]
+    chosen = slice(0, 1 + has_teacher)
 
     def scaled_terms(student_logits, student_rows, targets, *args, **kwargs):
         terms = plain_terms(student_logits, student_rows, targets, *args, **kwargs)
@@ -454,12 +218,12 @@ def _install_term_scale(trainer_module, trainer, scale_of, columns: str = "train
 
 
 def loss_parts(text: str) -> dict[str, float]:
-    """{part: value} of a LOSS_PARTS argument; a bare number is the token share, a bare name has the value 1."""
+    """{part: value} of a LOSS_PARTS argument; a bare name has the value 1."""
     parts = {}
     for item in text.split(","):
         name, _, value = item.partition(":")
         if name not in LOSS_PARTS:
-            name, value = "tokens", name
+            raise ValueError(f"{name!r} is not a loss part; the parts are {', '.join(LOSS_PARTS)}")
         parts[name] = float(value) if value else 1.0
     if len(parts) != len(text.split(",")):
         raise ValueError(f"a loss part is named twice in {text!r}")

@@ -22,9 +22,8 @@ import numpy as np
 import torch
 
 from competition_ft.uncloc import matrices
-from competition_ft.uncloc.artifacts import LOG_FORMAT
+from competition_ft.uncloc.artifacts import LOG_FORMAT, ROW_SCORE
 from competition_ft.uncloc.localize import text_parameters
-from competition_ft.uncloc.rows import ROW_SCORE
 from competition_ft.uncloc.token_stats import BASE_MODEL, load_model, next_token_logprobs, prompt_ids
 
 logger = logging.getLogger(__name__)
