@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 FOLDED_MARK = "row_scales_folded"
 _LOG_EVERY_ROWS = 400
-LOSS_PARTS = ("tokens", "drop", "length", "own", "splice", "opening")
+LOSS_PARTS = ("tokens", "drop", "length", "own", "splice", "opening", "lit")
 OWN_ROLLOUT_MARK = "\u27e6own-rollout "
 _OWN_ROLLOUT_TAIL = re.compile(re.escape(OWN_ROLLOUT_MARK) + r"([0-9.]+)\u27e7\s*$")
 _MARK_TOKENS_AT_MOST = 48
