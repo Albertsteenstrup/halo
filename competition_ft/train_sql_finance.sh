@@ -1,21 +1,22 @@
 #!/usr/bin/env bash
 # Trains the submitted adapter in three stages on one GPU, from public data only, with W&B off:
-#   bash competition_ft/train_sql_finance.sh [SEED] [OUT_DIR]        (defaults: 1001, /tmp/sql-finance-s<SEED>)
+#   bash competition_ft/train_sql_finance.sh [SEED] [OUT_DIR] [DATA_DIR]   (defaults: 1001, /tmp/sql-finance-s<SEED>)
 # Stage 1: the 036 config (SQL hints of failed tries, rehearsal) with SQL row scales and the confidence gate.
 # Stage 2: options spliced into stage 1's own failed SQL answers on unseen real schemas: fresh AdamW, peak 6e-6, linear
 #          decay, 32 rows per update, 2 passes.
 # Stage 3: TAT-QA rows and 036's SQL rehearsal, answered by the stage-2 model; finance row scales, the confidence gate
 #          and the opening-tag mask; the anchor's reference is the stage-2 model merged.
 # Row files and the stage-2 and stage-3 rows of SEED come from the dataset repo below (competition_ft/data_gen and
-# competition_ft/uncloc wrote them). The adapter is the last checkpoint under OUT_DIR/stage3.
+# competition_ft/uncloc wrote them), or from DATA_DIR, a folder with the same file names. The adapter is the last
+# checkpoint under OUT_DIR/stage3.
 set -euo pipefail
-seed="${1:-1001}"; out="${2:-/tmp/sql-finance-s$seed}"
+seed="${1:-1001}"; out="${2:-/tmp/sql-finance-s$seed}"; data="${3:-}"
 data_repo=AlbertSteenstrup/dualdb-sql-finance-stages
 config=competition_ft/configs/diag-opsd-12dom-rehearse-ministral3-8b-lora.yaml
 mkdir -p "$out"
-data="$(python -c 'import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1], repo_type="dataset", allow_patterns=["*.npz", f"*_s{sys.argv[2]}.jsonl"]))' "$data_repo" "$seed")"
+[[ -n "$data" ]] || data="$(python -c 'import sys; from huggingface_hub import snapshot_download; print(snapshot_download(sys.argv[1], repo_type="dataset", allow_patterns=["*.npz", f"*_s{sys.argv[2]}.jsonl"]))' "$data_repo" "$seed")"
 for file in sql_row_scales.npz finance_row_scales.npz "stage2_rows_s$seed.jsonl" "stage3_rows_s$seed.jsonl"; do
-  [[ -f "$data/$file" ]] || { echo "[train_sql_finance] $data_repo has no $file" >&2; exit 1; }
+  [[ -f "$data/$file" ]] || { echo "[train_sql_finance] $data has no $file" >&2; exit 1; }
 done
 last_checkpoint() { ls -d "$1"/checkpoint-* | awk -F'checkpoint-' '{print $NF, $0}' | sort -n | tail -1 | cut -d' ' -f2-; }
 # Halo takes the dataset from the config file only, so stages 2 and 3 get a copy with their own dataset line.
