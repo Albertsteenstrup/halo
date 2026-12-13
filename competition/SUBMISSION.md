@@ -53,7 +53,7 @@ me.
 | MATH-500 / GSM8K test (1,319) | 70.00 / 93.81 | 71.40 / 91.21 |
 | MMLU-Pro (300) / IFBench prompt-strict (300) / BIRD Mini-Dev (500) | 63.45 / 22.00 / 13.27 | 61.00 / 25.66 / 13.20 |
 
-`run.command` ran from a clean clone of commit `96c584d6` on a Modal B200 with `MAX_STEPS=3`, 3 updates per
+`run.command` ran from a clean clone of commit `cce27cb1` on a Modal B200 with `MAX_STEPS=3`, 3 updates per
 stage: it read the data, trained the three stages and wrote the model. A full retrain of this model was not run.
 
 ## How to reproduce
