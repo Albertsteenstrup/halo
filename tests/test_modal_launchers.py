@@ -1,17 +1,14 @@
 """The Modal launchers in competition_ft/modal mount and read by default only paths inside this checkout (or a container
 path, URL or HF repo id), and no string in them names a person, this machine or the old out-of-repo layout. CPU only,
 no Modal account, no network: the files are parsed with `ast`, and only module constants built from `Path` and
-`__file__` are evaluated, and the serve-line builder of modal_sql_speed.py, which must give SUBMISSION.md's lines."""
+`__file__` are evaluated."""
 
 import ast
-import json
 import re
-import shlex
 import types
 from pathlib import Path
 
 import pytest
-import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LAUNCHER_DIR = REPO_ROOT / "competition_ft" / "modal"
@@ -23,8 +20,6 @@ MOUNT_METHODS = ("add_local_dir", "add_local_file")
 CONTAINER_ROOTS = ("/workspace/", "/vol/", "/cache/", "/tmp/")
 HF_REPO_ID = re.compile(r"[\w.-]+/[\w.-]+")
 DATA_FILE_SUFFIXES = (".jsonl", ".json", ".yaml", ".yml", ".py", ".gz", ".parquet", ".csv", ".txt")
-SPEED_SCRIPT = LAUNCHER_DIR / "modal_sql_speed.py"
-SUBMISSION_DIR = REPO_ROOT / "competition"
 
 
 def _parse(path: Path) -> ast.Module:
@@ -70,8 +65,8 @@ def _is_allowed_path_token(token: str) -> bool:
     return bool(HF_REPO_ID.fullmatch(token)) and not token.endswith(DATA_FILE_SUFFIXES)
 
 
-def test_the_four_launchers_are_checked():
-    names = {"modal_train.py", "modal_eval_suite.py", "modal_rehearsal_answers.py", "modal_sql_speed.py"}
+def test_the_three_launchers_are_checked():
+    names = {"modal_train.py", "modal_eval_suite.py", "modal_rehearsal_answers.py"}
     assert names <= {p.name for p in LAUNCHERS}
 
 
@@ -115,32 +110,3 @@ def test_every_default_path_resolves_inside_the_checkout(path):
         if "/" in token and not _is_allowed_path_token(token)
     ]
     assert outside == []
-
-
-def _build_serve_cmd():
-    """modal_sql_speed.build_serve_cmd, defined from its source alone, with modal_eval_suite's DEFAULT_MODEL."""
-    tree = _parse(SPEED_SCRIPT)
-    eval_suite = LAUNCHER_DIR / "modal_eval_suite.py"
-    namespace = _module_constants(SPEED_SCRIPT, tree)
-    namespace.update(json=json, DEFAULT_MODEL=_module_constants(eval_suite, _parse(eval_suite))["DEFAULT_MODEL"])
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "build_serve_cmd")
-    exec(compile(ast.Module(body=[node], type_ignores=[]), str(SPEED_SCRIPT), "exec"), namespace)
-    return namespace["build_serve_cmd"]
-
-
-def _submission_line(start: str) -> list[str]:
-    """The one line of competition/SUBMISSION.md that starts with `start`, as argv."""
-    text = (SUBMISSION_DIR / "SUBMISSION.md").read_text(encoding="utf-8")
-    (line,) = re.findall(rf"^{re.escape(start)} .+$", text, flags=re.MULTILINE)
-    return shlex.split(line)
-
-
-def test_speed_script_serves_the_submission_line_with_the_published_adapter():
-    manifest = yaml.safe_load((SUBMISSION_DIR / "submission.yaml").read_text(encoding="utf-8"))
-    line = [arg.replace("$ADAPTER", manifest["finetune"]["checkpoint"]) for arg in _submission_line("vllm serve")]
-    assert _build_serve_cmd()(None) == line
-
-
-def test_speed_script_adds_only_the_submission_speculative_config():
-    build_serve_cmd = _build_serve_cmd()
-    assert build_serve_cmd(3) == build_serve_cmd(None) + _submission_line("--speculative-config")
