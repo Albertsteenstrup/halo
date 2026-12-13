@@ -40,8 +40,8 @@ description: >-
   Halo's on-policy self-distillation (scripts/training/distillation/self_distill.py) with a LoRA adapter, on SQLite
   queries that must return the right rows on two databases at once: the teacher pass sees a hint built from one of
   the base model's failed queries, each LoRA row steps by the base model's measured uncertainty in it, and the tenth
-  of responses the teacher is least sure of trains nothing. Stage 2 cuts the stage-1 model's failed answers on 3,000
-  real schemas at the first name SQLite rejects, lets the model write options there, and trains only the options that
+  of responses the teacher is least sure of trains nothing. Stage 2 cuts the stage-1 model's failed answers to 3,000
+  questions on real schemas at the first name SQLite rejects, lets the model write options there, and trains only the options that
   lead to queries that run. Stage 3 merges the adapter and trains 2,785,280 random weight entries (LiT) on the 1,200
   TAT-QA train questions the base model is most uncertain about, with the stage-2 model's own right replies as targets
   and 27% SQL rehearsal. On 312 held-out SQL questions in 6 domains it never trained on, the model scores 83.44%
