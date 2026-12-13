@@ -5,14 +5,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import sys
 import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA = REPO_ROOT.parent / "data_v1"
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
 
 from competition_ft.build_diag_opsd_data import SYSTEM_PROMPT_SINGLE, extract_gold_sql  # noqa: E402
 from competition_ft.data_gen import build_rehearsal_mix as m  # noqa: E402
