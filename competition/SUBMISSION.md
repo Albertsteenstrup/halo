@@ -13,63 +13,63 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-I post-trained Ministral 3 8B with Halo into one LoRA adapter, in three stages. It writes better SQLite queries and
-answers better on financial tables and text. `competition_ft/train_sql_finance.sh` runs the three stages from the
-public data in [AlbertSteenstrup/dualdb-sql-finance-stages](https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-finance-stages).
+I post-trained Ministral 3 8B with Halo to write SQLite queries and to answer questions on financial tables and text.
+`competition_ft/train_sql_finance.sh` trains it in three stages from the public data in
+[AlbertSteenstrup/dualdb-sql-finance-stages](https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-finance-stages)
+and writes the full model.
 
 1. **SQL.** Halo's on-policy self-distillation (`scripts/training/distillation/self_distill.py`) on 12 synthetic
-   domains. The teacher pass sees a hint built from one of the base model's failed queries; the student does not.
-   `competition_ft/uncloc/train_routed.py` adds two things: each output row of each LoRA matrix steps by the root of
-   the base model's measured uncertainty in that row, and the tenth of responses on which the hint teacher is least
-   sure trains nothing. 294 steps.
+   domains, with a LoRA adapter. The teacher pass sees a hint built from one of the base model's failed queries; the
+   student does not. `competition_ft/uncloc/train_routed.py` scales each LoRA row's step by the root of the base
+   model's measured uncertainty in that row, and the tenth of responses on which the teacher is least sure trains
+   nothing. 294 steps.
 2. **SQL repair.** The stage-1 model answers 3,000 questions on real schemas it never trained on. A failed answer is
    cut right before the first name SQLite rejects. The model writes 3 options there and finishes each 3 times. Options
-   whose finishes run train, on the option's tokens only, weighted by how many run. 72 steps at a fifth of the stage-1 learning rate.
+   whose finishes run train, on the option's tokens only, weighted by how many run. 72 steps at a fifth of the stage-1
+   learning rate.
 3. **Finance.** The 1,200 TAT-QA train questions on which the base model is most uncertain. Each target is the
    stage-2 model's own right reply when it sees a hint with the answer and where its facts sit; the student does not
-   see the hint. 27% of the rows are SQL questions answered by the stage-2 model. 276 steps.
+   see the hint. 27% of the
+   rows are SQL questions answered by the stage-2 model. The stage-2 adapter is merged into the weights. Then
+   2,785,280 random weight entries of the 238 attention and MLP matrices train from zero (LiT,
+   `competition_ft/uncloc/lit.py`) and are added to the weights. That is as many as a rank-1 LoRA has. Stage 3 moves
+   few weights, spread over every matrix, so that it changes less of what stages 1 and 2 learned. 276 steps.
 
 ## Result
 
-On 312 held-out SQL questions in 6 domains not used in training, with up to 4 turns, dual-DB exact is **33.77% for
-the base model and 80.02% for the published adapter**, training seed 1001. My earlier SQL-only adapter scores 72.44
-in the same job. On the TAT-QA test the adapter scores 78.17 against 70.60. Every score is the mean of eval seeds 42,
-123 and 456 at temperature 0.2, with vLLM 0.32.0 on one B200; base and adapters ran in one job. Numbers are rounded
-against me.
+On 312 held-out SQL questions in 6 domains not used in training, with up to 4 turns, dual-DB exact is **33.34%
+for the base model and 83.44% for this model** (training seed 1001). On the TAT-QA test it scores 77.87
+against 70.61. Every score is the mean of eval seeds 42, 123 and 456 at temperature 0.2, with vLLM 0.32.0 on one
+B200 on Modal. The base model ran in its own job with the same image, items and harness. Numbers are rounded against
+me.
 
-| Measured point | Base | Adapter, seed 1001 | Mean of seeds 1001-1003 |
-|---|---:|---:|---:|
-| SQL held-out (312) | 33.77 | 80.02 | 78.81 |
-| SQL fresh_v1 / v2 / v3 / v4: 104 / 104 / 104 / 208 questions in new domains | 53.53 / 67.63 / 56.42 / 67.79 | 81.08 / 65.38 / 63.46 / 82.85 | 76.92 / 69.44 / 61.43 / 72.27 |
-| SQL fresh_v5: 208 harder questions in 4 new domains | 48.88 | 43.42 | 43.64 |
-| TAT-QA test (1,663) | 70.60 | 78.17 | 78.30 |
-| FinQA test (1,147), never trained on | 71.64 | 71.96 | 73.78 |
-| MATH-500 / GSM8K test (1,319) | 70.27 / 93.61 | 70.53 / 91.76 | 71.17 / 91.73 |
-| MMLU-Pro (300) / IFBench prompt-strict (300) / BIRD Mini-Dev (500) | 65.12 / 22.00 / 13.60 | 60.33 / 22.33 / 13.86 | 60.88 / 23.29 / 12.84 |
+| Measured point | Base | This model |
+|---|---:|---:|
+| SQL held-out (312) | 33.34 | 83.44 |
+| SQL fresh_v1 / v2 / v3 / v4: 104 / 104 / 104 / 208 questions in new domains | 53.85 / 66.35 / 56.74 / 68.92 | 73.39 / 70.51 / 63.14 / 79.80 |
+| SQL fresh_v5: 208 harder questions in 4 new domains | 48.72 | 36.05 |
+| TAT-QA test (1,663) | 70.61 | 77.87 |
+| FinQA test (1,147), never trained on | 71.81 | 74.60 |
+| MATH-500 / GSM8K test (1,319) | 70.00 / 93.81 | 71.40 / 91.21 |
+| MMLU-Pro (300) / IFBench prompt-strict (300) / BIRD Mini-Dev (500) | 63.45 / 22.00 / 13.27 | 61.00 / 25.66 / 13.20 |
 
-The finance stage costs SQL: against the stage-2 model it starts from, held-out falls from 85.44 to 78.52 (mean of 3
-training seeds, same jobs), while TAT-QA rises from 70.25 to 78.30. The math baselines come from an earlier job with
-the same items and harness.
-
-A retrain of seed 1001 with `run.command` from a clean clone of commit `082817c2` took 51 minutes on one B200. Its
-first step matches the published run, then it drifts, since the GPU kernels are not deterministic. Against the
-published adapter in one job it scores 78.20 against 79.17 on held-out, 77.71 against 78.21 on TAT-QA, and 67.07
-against 70.80 on MATH-500.
+`run.command` ran from a clean clone of commit `96c584d6` on a Modal B200 with `MAX_STEPS=3`, 3 updates per
+stage: it read the data, trained the three stages and wrote the model. A full retrain of this model was not run.
 
 ## How to reproduce
 
-Train (one B200, 51 minutes; the script reads the base model and the data from HuggingFace):
+Train (one B200, about 64 minutes; the script reads the base model and the data from HuggingFace):
 
 ```bash
 bash competition_ft/train_sql_finance.sh 1001 /tmp/sql-finance-s1001
 ```
 
-Serve the base model and the adapter with the vLLM image `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0`.
-`$ADAPTER` is `AlbertSteenstrup/Ministral-3-8B-SQL-Finance-LoRA`, or the last `checkpoint-*` folder under
-`/tmp/sql-finance-s1001/stage3` after your own run:
+Serve the model with the vLLM image `public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0`. `$MODEL` is
+`AlbertSteenstrup/Ministral-3-8B-SQL-Finance`, or `/tmp/sql-finance-s1001/model` after your own run, or
+`mistralai/Ministral-3-8B-Instruct-2512-BF16` for the base model:
 
 ```bash
-vllm serve mistralai/Ministral-3-8B-Instruct-2512-BF16 --host 127.0.0.1 --port 8000 --max-model-len 16384 --tensor-parallel-size 1 --gpu-memory-utilization 0.90 --enable-lora --max-lora-rank 32 --lora-modules sqlfin=$ADAPTER
+vllm serve $MODEL --served-model-name sqlfin --host 127.0.0.1 --port 8000 --max-model-len 16384 --tensor-parallel-size 1 --gpu-memory-utilization 0.90
 ```
 
 Score SQL on the 312 held-out items (4 turns, eval seeds 42, 123 and 456, T 0.2):
@@ -90,24 +90,25 @@ python competition_ft/generality/math/eval_public.py --base-url http://127.0.0.1
 <!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
 
 - On-policy self-distillation ([arXiv:2601.18734](https://arxiv.org/abs/2601.18734)), run with Halo's `self_distill.py`. I add the hints, built from the model's own failed queries.
-- The uncertainty estimator of [arXiv:2603.29466](https://arxiv.org/abs/2603.29466) and [arXiv:2605.07776](https://arxiv.org/abs/2605.07776): it picks the finance questions and sets the row scales. Scaling each LoRA row's step by it is mine.
+- The uncertainty estimator of [arXiv:2603.29466](https://arxiv.org/abs/2603.29466) and [arXiv:2605.07776](https://arxiv.org/abs/2605.07776): it picks the finance questions and sets the SQL row scales. Scaling each LoRA row's step by it is mine.
 - The confidence gate of CARE-OPD ([arXiv:2611.34756](https://arxiv.org/abs/2611.34756)), unchanged.
 - Option splicing and return-weighted training on the option's tokens, from SPLICE ([arXiv:2611.34777](https://arxiv.org/abs/2611.34777)). The cut at the first name SQLite rejects is mine.
 - A fresh optimizer at each stage, from [Olmicro](https://allenai.org/papers/olmicro).
+- Random sparse coordinate fine-tuning, LiT ([arXiv:2611.41224](https://arxiv.org/abs/2611.41224)): stage 3 trains its fixed random weight entries with its settings (AdamW at 1e-3, constant, no weight decay, clip 1.0). Running it on the merged stage-2 model with the stage's self-distillation loss is mine.
 - SQaLe-2 ([trl-lab/SQaLe-2-text-to-SQL-Queries](https://huggingface.co/datasets/trl-lab/SQaLe-2-text-to-SQL-Queries) and `-Schemas`, MIT): prompts and schemas of stage 2 and of the SQL rehearsal.
 - TAT-QA ([NExTplusplus/TAT-QA](https://github.com/NExTplusplus/TAT-QA), CC BY 4.0): train questions of stage 3, test questions to score. FinQA ([czyssrs/FinQA](https://github.com/czyssrs/FinQA), MIT): test questions to score only.
 
 ## Limits
 
-- The finance stage costs SQL: held-out is about 6.9 points below the stage-2 model it trains from.
-- It costs general knowledge: MMLU-Pro is 60.33 against 65.12 for the base model, with the losses in law, biology, economics and computer science. The stage-1 and stage-2 models lose 1.45 in another job, so most of the loss comes with the finance stage.
-- On fresh_v5 (208 harder questions) the adapter is below the base model: 43.42 against 48.88. My earlier SQL-only adapter is below it too (45.68). On fresh_v2, seed 1001 is 65.38 against 67.63.
-- Results vary by training seed: held-out 80.02 / 75.21 / 81.19 and fresh_v4 82.85 / 70.19 / 63.78 for seeds 1001-1003.
-- A retrain gives a different adapter. The clean-clone retrain of seed 1001 scores 67.07 on MATH-500, below the base model (70.27).
-- GSM8K is 1.85 points below the base model. FinQA, never trained on, barely moves for seed 1001 (71.96 against 71.64).
+- The finance stage costs SQL. The stage-2 model it trains from scored 85.58 on held-out, 45.35 on fresh_v5 and 82.05 on fresh_v2 in an earlier GPU cluster job with another vLLM build (competition_ft/artifacts/sql_finance/x063o-060-s1001, p1001). This model scores 83.44, 36.05 and 70.51.
+- On fresh_v5 (208 harder SQL questions in 4 new domains) the model is below the base model: 36.05 against 48.72.
+- It costs some general skill: GSM8K 91.21 against 93.81, MMLU-Pro 61.00 against 63.45. BIRD Mini-Dev does not move (13.20 against 13.27).
+- Only training seed 1001 is measured. I did not measure how much the result varies by training seed.
+- A full retrain of this model with run.command was not run, only a run with 3 updates per stage from a clean clone. GPU kernels are not deterministic, so a retrain gives a different model.
+- The base model and this model were scored in separate jobs, with the same image, items and harness.
 - The SQL domains are synthetic and written by one team. Questions in a domain come from 13 templates, so the held-out score measures new schemas and data, not new kinds of question.
 - 6 of the 1,663 TAT-QA test questions share more than half of their table and text with a training question (TAT-QA's own split). No test question shares a document with training.
-- Not measured on this adapter: BFCL, LiveCodeBench, GPQA Diamond and AIME.
+- Not measured on this model: BFCL, LiveCodeBench, GPQA Diamond and AIME.
 
 ## Acknowledgment
 

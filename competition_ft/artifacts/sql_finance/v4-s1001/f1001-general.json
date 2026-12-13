@@ -1,0 +1,67 @@
+{
+ "model": "/out/x063v4-060-s1001/stage-merged",
+ "base_url": "http://127.0.0.1:8000/v1",
+ "seeds": [
+  42,
+  123,
+  456
+ ],
+ "temperature": 0.2,
+ "max_tokens": 1024,
+ "benchmarks": {
+  "mmlu_pro": {
+   "accuracy": {
+    "mean": 0.61,
+    "std": 0.008819
+   },
+   "extracted_rate": {
+    "mean": 0.963334,
+    "std": 0.005774
+   },
+   "generation_errors": {
+    "mean": 0.0,
+    "std": 0.0
+   }
+  },
+  "ifbench": {
+   "generation_errors": {
+    "mean": 0.0,
+    "std": 0.0
+   },
+   "instruction_strict_accuracy": {
+    "mean": 0.275194,
+    "std": 0.016011
+   },
+   "instructions_passed": {
+    "mean": 94.666667,
+    "std": 5.507571
+   },
+   "instructions_total": {
+    "mean": 344.0,
+    "std": 0.0
+   },
+   "prompt_strict_accuracy": {
+    "mean": 0.256667,
+    "std": 0.012018
+   }
+  },
+  "bird_mini_dev": {
+   "exec_valid_rate": {
+    "mean": 0.696667,
+    "std": 0.004163
+   },
+   "execution_accuracy": {
+    "mean": 0.132,
+    "std": 0.006928
+   },
+   "generation_errors": {
+    "mean": 0.0,
+    "std": 0.0
+   },
+   "readonly_valid_rate": {
+    "mean": 0.995333,
+    "std": 0.001155
+   }
+  }
+ }
+}

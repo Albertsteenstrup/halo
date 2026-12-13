@@ -1,0 +1,67 @@
+{
+ "model": "mistralai/Ministral-3-8B-Instruct-2512-BF16",
+ "base_url": "http://127.0.0.1:8000/v1",
+ "seeds": [
+  42,
+  123,
+  456
+ ],
+ "temperature": 0.2,
+ "max_tokens": 1024,
+ "benchmarks": {
+  "mmlu_pro": {
+   "accuracy": {
+    "mean": 0.634444,
+    "std": 0.010184
+   },
+   "extracted_rate": {
+    "mean": 0.915556,
+    "std": 0.015031
+   },
+   "generation_errors": {
+    "mean": 0.0,
+    "std": 0.0
+   }
+  },
+  "ifbench": {
+   "generation_errors": {
+    "mean": 0.0,
+    "std": 0.0
+   },
+   "instruction_strict_accuracy": {
+    "mean": 0.246124,
+    "std": 0.008392
+   },
+   "instructions_passed": {
+    "mean": 84.666667,
+    "std": 2.886751
+   },
+   "instructions_total": {
+    "mean": 344.0,
+    "std": 0.0
+   },
+   "prompt_strict_accuracy": {
+    "mean": 0.22,
+    "std": 0.01
+   }
+  },
+  "bird_mini_dev": {
+   "exec_valid_rate": {
+    "mean": 0.68,
+    "std": 0.01833
+   },
+   "execution_accuracy": {
+    "mean": 0.132667,
+    "std": 0.011719
+   },
+   "generation_errors": {
+    "mean": 0.0,
+    "std": 0.0
+   },
+   "readonly_valid_rate": {
+    "mean": 0.989333,
+    "std": 0.005033
+   }
+  }
+ }
+}

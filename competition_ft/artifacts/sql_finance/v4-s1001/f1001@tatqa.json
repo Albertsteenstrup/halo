@@ -4,40 +4,41 @@
   "per_seed": {
    "42": {
     "n": 1663,
-    "accuracy": 0.7968,
+    "accuracy": 0.7775,
     "no_answer": 0,
     "truncated": 0
    },
    "123": {
     "n": 1663,
-    "accuracy": 0.7943,
-    "no_answer": 0,
+    "accuracy": 0.7781,
+    "no_answer": 1,
     "truncated": 0
    },
    "456": {
     "n": 1663,
-    "accuracy": 0.7974,
+    "accuracy": 0.7805,
     "no_answer": 0,
     "truncated": 0
    }
   },
-  "accuracy_mean": 0.7962,
+  "accuracy_mean": 0.7787,
   "accuracy_sd": 0.0016,
   "categories": {
-   "correct": 3972,
-   "wrong_span": 738,
-   "wrong_value": 279
+   "correct": 3885,
+   "wrong_span": 829,
+   "wrong_value": 274,
+   "unparsable": 1
   },
   "by_subject": {
-   "arithmetic": 0.8708,
+   "arithmetic": 0.8727,
    "count": 0.9333,
-   "multi-span": 0.8587,
-   "span": 0.697
+   "multi-span": 0.8698,
+   "span": 0.6513
   },
   "by_level": {
-   "table": 0.8881,
-   "table-text": 0.8559,
-   "text": 0.5328
+   "table": 0.8809,
+   "table-text": 0.8578,
+   "text": 0.4681
   }
  }
 }
