@@ -37,7 +37,7 @@ title: "Ministral 3 8B gets better at SQL and at questions on financial tables, 
 description: >-
   I post-trained Ministral 3 8B with Halo to write SQLite queries and to answer questions on financial tables.
   competition_ft/train_sql_finance.sh runs three stages from public data and writes the full model. Stage 1 is
-  Halo's on-policy self-distillation (scripts/training/distillation/self_distill.py) with a LoRA adapter, on SQLite
+  Halo's offline self-distillation (scripts/training/distillation/self_distill.py) with a LoRA adapter, on SQLite
   queries that must return the right rows on two databases at once: the teacher pass sees a hint built from one of
   the base model's failed queries, each LoRA row steps by the base model's measured uncertainty in it, and the tenth
   of responses the teacher is least sure of trains nothing. Stage 2 cuts the stage-1 model's failed answers to 3,000
@@ -183,7 +183,7 @@ final_review: false
 #      for example trajectories.tar.gz.
 trajectories: ["https://huggingface.co/datasets/AlbertSteenstrup/halo-ft-mistral-trajectories"]
 builds_on:          # anyone else's published work you reused. You only get credit for what you add on top.
-  - "On-policy self-distillation, https://arxiv.org/abs/2601.18734, run with Halo's self_distill.py. I add the hints built from the model's own failed queries."
+  - "Self-distillation where the same model, shown privileged context, is the teacher, from on-policy self-distillation, https://arxiv.org/abs/2601.18734. That paper trains on the model's own samples. I run Halo's offline form, self_distill.py, which trains on fixed responses. I add the hints built from the model's own failed queries."
   - "The uncertainty estimator of https://arxiv.org/abs/2603.29466 and https://arxiv.org/abs/2605.07776: it picks the finance questions and sets the SQL row scales. Scaling each LoRA row's step by it is mine."
   - "The confidence gate of CARE-OPD, https://arxiv.org/abs/2611.34756, unchanged."
   - "Option splicing and return-weighted training on the option's tokens, from SPLICE, https://arxiv.org/abs/2611.34777. The cut at the first name SQLite rejects is mine."

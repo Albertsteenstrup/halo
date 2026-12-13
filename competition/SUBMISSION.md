@@ -18,7 +18,7 @@ I post-trained Ministral 3 8B with Halo to write SQLite queries and to answer qu
 [AlbertSteenstrup/dualdb-sql-finance-stages](https://huggingface.co/datasets/AlbertSteenstrup/dualdb-sql-finance-stages)
 and writes the full model.
 
-1. **SQL.** Halo's on-policy self-distillation (`scripts/training/distillation/self_distill.py`) on 12 synthetic
+1. **SQL.** Halo's offline self-distillation (`scripts/training/distillation/self_distill.py`) on 12 synthetic
    domains, with a LoRA adapter. The teacher pass sees a hint built from one of the base model's failed queries; the
    student does not. `competition_ft/uncloc/train_routed.py` scales each LoRA row's step by the root of the base
    model's measured uncertainty in that row, and the tenth of responses on which the teacher is least sure trains
@@ -89,7 +89,7 @@ python competition_ft/generality/math/eval_public.py --base-url http://127.0.0.1
 
 <!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
 
-- On-policy self-distillation ([arXiv:2601.18734](https://arxiv.org/abs/2601.18734)), run with Halo's `self_distill.py`. I add the hints, built from the model's own failed queries.
+- Self-distillation where the same model, shown privileged context, is the teacher, from on-policy self-distillation ([arXiv:2601.18734](https://arxiv.org/abs/2601.18734)). That paper trains on the model's own samples. I run Halo's offline form, `self_distill.py`, which trains on fixed responses. I add the hints, built from the model's own failed queries.
 - The uncertainty estimator of [arXiv:2603.29466](https://arxiv.org/abs/2603.29466) and [arXiv:2605.07776](https://arxiv.org/abs/2605.07776): it picks the finance questions and sets the SQL row scales. Scaling each LoRA row's step by it is mine.
 - The confidence gate of CARE-OPD ([arXiv:2611.34756](https://arxiv.org/abs/2611.34756)), unchanged.
 - Option splicing and return-weighted training on the option's tokens, from SPLICE ([arXiv:2611.34777](https://arxiv.org/abs/2611.34777)). The cut at the first name SQLite rejects is mine.
